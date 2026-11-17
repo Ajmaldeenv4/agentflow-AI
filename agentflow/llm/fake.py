@@ -27,6 +27,7 @@ class FakeLLM:
         *,
         json_mode: bool = False,
         temperature: float | None = None,
+        stop: Sequence[str] | None = None,
     ) -> LLMResponse:
         self.calls.append(list(messages))
         if self._responder is not None:

@@ -1,0 +1,71 @@
+"""The JSON each agent must return, plus a lenient parser for LLM output.
+
+Phase 3 swaps the parser for LangChain's PydanticOutputParser + OutputFixingParser.
+"""
+
+import json
+import re
+from typing import Literal, TypeVar
+
+from pydantic import BaseModel, Field, ValidationError
+
+VerdictLabel = Literal["supported", "unsupported", "contradicted"]
+
+
+class Finding(BaseModel):
+    evidence_id: str
+    claim: str = Field(min_length=1)
+
+
+class ResearchOutput(BaseModel):
+    findings: list[Finding] = Field(default_factory=list)
+
+
+class Claim(BaseModel):
+    text: str = Field(min_length=1)
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class Draft(BaseModel):
+    claims: list[Claim]
+    recommendation: str = ""
+
+
+class Verdict(BaseModel):
+    claim_index: int = Field(ge=0)
+    verdict: VerdictLabel
+    reason: str = ""
+
+
+class ValidationOutput(BaseModel):
+    verdicts: list[Verdict] = Field(default_factory=list)
+
+
+class Report(BaseModel):
+    title: str
+    summary: str = ""
+    claims: list[Claim] = Field(default_factory=list)
+    recommendation: str = ""
+    removed_claims: list[Claim] = Field(default_factory=list)
+
+
+class OutputParseError(ValueError):
+    """An agent's output could not be parsed into the expected JSON shape."""
+
+
+T = TypeVar("T", bound=BaseModel)
+
+_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
+
+
+def parse_json_output(text: str, model: type[T]) -> T:
+    """Parse the first JSON object in `text`, tolerating code fences and surrounding prose."""
+    fenced = _FENCE.search(text)
+    candidate = fenced.group(1) if fenced else text
+    start, end = candidate.find("{"), candidate.rfind("}")
+    if start == -1 or end <= start:
+        raise OutputParseError(f"No JSON object found in output: {text[:200]!r}")
+    try:
+        return model.model_validate(json.loads(candidate[start : end + 1]))
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise OutputParseError(f"Output is not a valid {model.__name__}: {exc}") from exc

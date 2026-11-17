@@ -35,6 +35,7 @@ class LLMClient(Protocol):
         *,
         json_mode: bool = False,
         temperature: float | None = None,
+        stop: Sequence[str] | None = None,
     ) -> LLMResponse: ...
 
 

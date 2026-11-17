@@ -38,7 +38,9 @@ async def test_complete_sends_chat_request_and_parses_tokens() -> None:
         return chat_reply("Hello")
 
     messages = [Message(role="system", content="Be brief"), Message(role="user", content="Hi")]
-    response = await client_for(handler).complete(messages, json_mode=True, temperature=0.1)
+    response = await client_for(handler).complete(
+        messages, json_mode=True, temperature=0.1, stop=["\nObservation:"]
+    )
 
     assert seen["url"] == f"{BASE_URL}/api/chat"
     assert seen["body"] == {
@@ -49,7 +51,7 @@ async def test_complete_sends_chat_request_and_parses_tokens() -> None:
         ],
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0.1},
+        "options": {"temperature": 0.1, "stop": ["\nObservation:"]},
     }
     assert (response.text, response.tokens_in, response.tokens_out) == ("Hello", 12, 3)
     assert response.model == "mistral:7b-instruct"

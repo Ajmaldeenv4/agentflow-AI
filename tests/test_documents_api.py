@@ -139,11 +139,19 @@ def test_startup_creates_a_persistent_memory_bus(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(app_module, "OllamaClient", _OfflineOllama)
-    app = create_app(Settings(_env_file=None, chroma_path=str(tmp_path / "chroma")))  # type: ignore[call-arg]
+    app = create_app(
+        Settings(
+            _env_file=None,  # type: ignore[call-arg]
+            chroma_path=str(tmp_path / "chroma"),
+            database_url=f"sqlite:///{(tmp_path / 'db' / 'runs.db').as_posix()}",
+        )
+    )
 
     with TestClient(app):
         assert isinstance(app.state.memory_bus, MemoryBus)
+        assert app.state.run_manager is not None
     assert (tmp_path / "chroma").exists()
+    assert (tmp_path / "db" / "runs.db").exists()
     assert _OfflineOllama.closed
 
 
