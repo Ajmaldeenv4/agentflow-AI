@@ -1,0 +1,42 @@
+services:
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      CHROMA_PATH: /data/chroma
+      DATABASE_URL: sqlite:////data/agentflow.db
+    volumes:
+      - agentflow_data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      - ollama
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+  ollama:
+    image: ollama/ollama:0.40.16
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "11434:11434"
+    # NVIDIA GPU (needs WSL2 + NVIDIA Container Toolkit on Windows). Uncomment to enable:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  agentflow_data: # ChromaDB store and the SQLite run database
+  ollama_models:

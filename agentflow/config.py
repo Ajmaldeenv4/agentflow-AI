@@ -1,0 +1,41 @@
+"""Application settings, read from environment variables and an optional `.env` file."""
+
+from functools import lru_cache
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Local LLM (Ollama)
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "mistral:7b-instruct"
+    embed_model: str = "nomic-embed-text"
+
+    # Validator LLM (Gemini). Model name is re-checked against current docs in Phase 1.
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-2.5-flash"
+
+    # Storage
+    chroma_path: str = "./data/chroma"
+    database_url: str = "sqlite:///./data/agentflow.db"
+
+    # Memory bus / artifact cache
+    artifact_sim_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
+    artifact_ttl_hours: int = Field(default=168, gt=0)
+
+    # Validation loop
+    max_corrections: int = Field(default=2, ge=0)
+
+    # Tools
+    web_search_enabled: bool = False
+
+    # API
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
