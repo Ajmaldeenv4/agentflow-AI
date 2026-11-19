@@ -1,7 +1,7 @@
 """Per-run metrics: LLM calls, tokens, memory hits and wall-clock seconds (spec §4.3)."""
 
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 
 from agentflow.llm.base import LLMClient, LLMResponse, Message
@@ -41,6 +41,34 @@ class RunMeter:
             "memory_hits": self.memory_hits,
             "seconds": round(self.seconds, 3),
         }
+
+
+class CallbackClient:
+    """Wraps any LLMClient and awaits `on_response` after every completion (e.g. to emit events)."""
+
+    def __init__(
+        self, inner: LLMClient, on_response: Callable[[LLMResponse], Awaitable[None]]
+    ) -> None:
+        self.inner = inner
+        self.on_response = on_response
+
+    @property
+    def model(self) -> str:
+        return self.inner.model
+
+    async def complete(
+        self,
+        messages: Sequence[Message],
+        *,
+        json_mode: bool = False,
+        temperature: float | None = None,
+        stop: Sequence[str] | None = None,
+    ) -> LLMResponse:
+        response = await self.inner.complete(
+            messages, json_mode=json_mode, temperature=temperature, stop=stop
+        )
+        await self.on_response(response)
+        return response
 
 
 class MeteredClient:

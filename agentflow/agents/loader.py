@@ -26,8 +26,12 @@ class AgentSpec(BaseModel):
     max_iter: int = Field(default=3, ge=1, le=20)
     task: TaskSpec
 
-    def task_description(self, *, question: str, evidence: str) -> str:
-        return self.task.description.format(question=question, evidence=evidence)
+    def task_description(self, **values: str) -> str:
+        """Fill the prompt's placeholders, e.g. {question}, {evidence}, {claims}."""
+        try:
+            return self.task.description.format(**values)
+        except KeyError as exc:
+            raise AgentSpecError(f"{self.name}: no value for placeholder {exc}") from exc
 
 
 def load_agent_specs(

@@ -157,6 +157,7 @@ def test_startup_creates_a_persistent_memory_bus(
 
 class _OfflineOllama:
     closed = False
+    model = "offline-model"
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         pass

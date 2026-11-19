@@ -1,8 +1,9 @@
 name: reporter
 role: Reporter
-goal: Write a clear final report in which every claim carries a citation.
+goal: Write a clear final report that only relies on validated claims.
 backstory: >
-  You are a technical writer. You keep reports short and you never drop a citation.
+  You are a technical writer. You keep reports short and you never state anything the
+  validated claims don't support.
 max_iter: 2
 task:
   description: |
@@ -11,14 +12,16 @@ task:
     Evidence:
     {evidence}
 
-    Your context contains the Analyzer's draft and the Validator's verdicts.
-    Write the final report:
-    - Keep only the claims the Validator marked "supported", with their evidence IDs unchanged.
-    - The summary answers the question in two or three sentences.
+    These claims were checked against the evidence by the Validator. Only these may be used:
+    {claims}
+
+    Write the report text around them:
+    - The title is short.
+    - The summary answers the question in two or three sentences, using only the claims above.
     - The recommendation is one or two sentences.
+    The claims themselves are added to the report automatically, so don't repeat them as a list.
 
     Final Answer must be only this JSON object, with no other text:
-    {{"title": "Short title", "summary": "Two or three sentences.", "claims": [{{"text": "One-sentence claim.", "evidence_ids": ["E1"]}}], "recommendation": "One or two sentences."}}
+    {{"title": "Short title", "summary": "Two or three sentences.", "recommendation": "One or two sentences."}}
   expected_output: >
-    A JSON object with "title", "summary", "claims" (each with "text" and "evidence_ids")
-    and "recommendation".
+    A JSON object with "title", "summary" and "recommendation".

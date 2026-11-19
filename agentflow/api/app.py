@@ -12,6 +12,8 @@ from agentflow.api.health import router as health_router
 from agentflow.api.routes.documents import router as documents_router
 from agentflow.api.routes.runs import router as runs_router
 from agentflow.config import Settings, get_settings
+from agentflow.llm.base import LLMClient
+from agentflow.llm.gemini import GeminiClient
 from agentflow.llm.ollama import OllamaClient
 from agentflow.memory.bus import MemoryBus, persistent_client
 from agentflow.orchestration.base import Orchestrator, RunRequest
@@ -19,6 +21,14 @@ from agentflow.orchestration.crewai_engine import CrewAIOrchestrator
 from agentflow.orchestration.runner import RunManager
 from agentflow.storage.run_store import RunStore
 from agentflow.tools.web_search import web_search
+
+
+def select_judge(settings: Settings, fallback: LLMClient) -> tuple[LLMClient, str]:
+    """Gemini judges claims when a key is set; otherwise the local model does (spec §4.4)."""
+    key = settings.gemini_api_key.get_secret_value() if settings.gemini_api_key else ""
+    if key:
+        return GeminiClient(key, settings.gemini_model), f"gemini:{settings.gemini_model}"
+    return fallback, f"ollama:{fallback.model} (fallback: GEMINI_API_KEY not set)"
 
 
 def create_app(
@@ -55,6 +65,7 @@ def create_app(
             specs = load_agent_specs()
             bus: MemoryBus = app.state.memory_bus
             llm = get_ollama()
+            judge_llm, judge_name = select_judge(settings, llm)
 
             def build(request: RunRequest) -> Orchestrator:
                 return CrewAIOrchestrator(
@@ -62,6 +73,9 @@ def create_app(
                     bus,
                     specs,
                     mode=request.mode,
+                    judge_llm=judge_llm,
+                    judge_name=judge_name,
+                    max_corrections=settings.max_corrections,
                     retrieval_k=settings.retrieval_k,
                     web_search=web_search if settings.web_search_enabled else None,
                     context_window=settings.ollama_num_ctx,
