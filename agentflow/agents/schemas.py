@@ -11,6 +11,9 @@ from pydantic import BaseModel, Field, ValidationError
 
 VerdictLabel = Literal["supported", "unsupported", "contradicted"]
 
+# Placeholder text from the JSON examples in the agent prompts. Small models sometimes copy it.
+FORMAT_EXAMPLES = frozenset({"One-sentence claim.", "One short factual sentence."})
+
 
 class Finding(BaseModel):
     evidence_id: str
@@ -66,14 +69,29 @@ T = TypeVar("T", bound=BaseModel)
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 
 
+_DECODER = json.JSONDecoder()
+
+
 def extract_json_block(text: str) -> str | None:
-    """The outermost {...} in `text`, ignoring code fences and surrounding prose."""
+    """The first complete JSON object in `text`, ignoring code fences and anything around it.
+
+    Taking the first *complete* object matters: agents often echo extra text after the JSON
+    (CrewAI's manager, for one, can repeat a tool listing full of braces).
+    """
     fenced = _FENCE.search(text)
-    candidate = fenced.group(1) if fenced else text
-    start, end = candidate.find("{"), candidate.rfind("}")
-    if start == -1 or end <= start:
-        return None
-    return candidate[start : end + 1]
+    for candidate in ([fenced.group(1)] if fenced else []) + [text]:
+        index = candidate.find("{")
+        while index != -1:
+            try:
+                value, end = _DECODER.raw_decode(candidate, index)
+            except json.JSONDecodeError:
+                value, end = None, index
+            if isinstance(value, dict):
+                return candidate[index:end]
+            index = candidate.find("{", index + 1)
+    # Nothing decodes: hand back the outermost braces so the parser's error says what's wrong.
+    start, end = text.find("{"), text.rfind("}")
+    return text[start : end + 1] if start != -1 and end > start else None
 
 
 def parse_json_output(text: str, model: type[T]) -> T:

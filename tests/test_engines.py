@@ -1,4 +1,4 @@
-"""End-to-end runs of the real CrewAI pipeline with scripted FakeLLMs (no network).
+"""End-to-end runs of all engines (CrewAI sequential and hierarchical, AutoGen) with fake LLMs.
 
 The agents' LLM and the judge's LLM are separate fakes, like Mistral and Gemini in production.
 """
@@ -15,6 +15,7 @@ from agentflow.llm.base import LLMError, Message
 from agentflow.llm.fake import FakeLLM
 from agentflow.memory.bus import MemoryBus
 from agentflow.memory.ingest import chunk_document
+from agentflow.orchestration.autogen_engine import AutoGenOrchestrator
 from agentflow.orchestration.base import RunRequest, RunResult
 from agentflow.orchestration.crewai_engine import CrewAIOrchestrator
 from agentflow.validation.loop import FEEDBACK_HEADER
@@ -326,9 +327,13 @@ async def test_llm_failure_returns_a_failed_result(memory_bus: MemoryBus) -> Non
     assert events.events[-1].payload["status"] == "failed"
 
 
-def test_hierarchical_mode_is_not_available_yet(memory_bus: MemoryBus) -> None:
-    with pytest.raises(ValueError, match="Phase 4"):
-        CrewAIOrchestrator(FakeLLM(), memory_bus, load_agent_specs(), mode="hierarchical")
+def test_hierarchical_mode_needs_a_manager_definition(memory_bus: MemoryBus) -> None:
+    specs = load_agent_specs()
+    del specs["manager"]
+
+    CrewAIOrchestrator(FakeLLM(), memory_bus, specs)  # sequential doesn't need one
+    with pytest.raises(ValueError, match="manager"):
+        CrewAIOrchestrator(FakeLLM(), memory_bus, specs, mode="hierarchical")
 
 
 def test_all_four_agent_definitions_are_required(memory_bus: MemoryBus) -> None:
@@ -337,3 +342,230 @@ def test_all_four_agent_definitions_are_required(memory_bus: MemoryBus) -> None:
 
     with pytest.raises(ValueError, match="validator"):
         CrewAIOrchestrator(FakeLLM(), memory_bus, specs)
+    with pytest.raises(ValueError, match="validator"):
+        AutoGenOrchestrator(FakeLLM(), memory_bus, specs)
+
+
+# The same scripted agents through all three engine/mode combinations (Phase 4 done-when).
+
+COMBINATIONS = [("crewai", "sequential"), ("crewai", "hierarchical"), ("autogen", "sequential")]
+COMBO_IDS = [f"{engine}-{mode}" for engine, mode in COMBINATIONS]
+
+
+def with_manager(script: Script) -> Script:
+    """Adds a Manager that delegates the whole task to its coworker and returns their answer."""
+
+    def respond(messages: Sequence[Message]) -> str:
+        if not messages[0].content.startswith("You are Manager"):
+            return script(messages)
+        for message in reversed(messages):
+            if message.role == "assistant" and "\nObservation:" in message.content:
+                answer = message.content.split("\nObservation:", 1)[1].strip()
+                return f"Thought: I now know the final answer\nFinal Answer: {answer}"
+        request = messages[1].content
+        match = re.search(r"Delegate this task to the (\w+)", request)
+        assert match is not None, request[:200]
+        action = {"task": request, "context": "", "coworker": match.group(1)}
+        return (
+            f"Thought: this belongs to the {match.group(1)}.\n"
+            "Action: delegate_work_to_coworker\n"
+            f"Action Input: {json.dumps(action)}"
+        )
+
+    return respond
+
+
+async def run_combo(
+    combo: tuple[str, str],
+    bus: MemoryBus,
+    agents: FakeLLM,
+    judge: FakeLLM,
+    *,
+    validation: bool = True,
+    events: EventLog | None = None,
+) -> RunResult:
+    engine, mode = combo
+    common = {
+        "judge_llm": judge,
+        "judge_name": "fake-judge",
+        "max_corrections": 2,
+        "retrieval_k": 2,
+        "tool_k": 3,
+    }
+    orchestrator: CrewAIOrchestrator | AutoGenOrchestrator
+    if engine == "autogen":
+        orchestrator = AutoGenOrchestrator(agents, bus, load_agent_specs(), **common)
+    else:
+        orchestrator = CrewAIOrchestrator(agents, bus, load_agent_specs(), mode=mode, **common)
+    request = RunRequest(question=QUESTION, engine=engine, mode=mode, validation=validation)
+    return await orchestrator.run("run-1", request, events or EventLog())
+
+
+@pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBO_IDS)
+async def test_every_engine_flags_and_removes_the_planted_claim(
+    memory_bus: MemoryBus, combo: tuple[str, str]
+) -> None:
+    await ingest_documents(memory_bus)
+    agents = FakeLLM(with_manager(agents_script()))
+    judge = FakeLLM(judge_script, model="fake-judge")
+    events = EventLog()
+
+    result = await run_combo(combo, memory_bus, agents, judge, events=events)
+
+    assert result.status == "succeeded", result.error
+    assert result.report is not None
+    assert [c.text for c in result.report.claims] == [LFP_CLAIM, SODIUM_CLAIM]
+    assert [c.text for c in result.report.removed_claims] == [PLANTED_CLAIM]
+    assert result.report.title == "Battery for a budget scooter"
+    assert result.metrics["corrections"] == 2
+    assert len(of_type(events, EventType.CLAIM_FLAGGED)) == 3
+    assert len(judge.calls) == 3
+    assert result.judge == "fake-judge"
+    # The Researcher's tool call found the third document in every engine.
+    assert sorted(e.source for e in result.evidence) == ["lfp.txt", "sodium.txt"]
+    assert len(of_type(events, EventType.TOOL_CALLED)) == 1
+    # Every LLM call is metered and emitted, whichever engine made it.
+    assert result.metrics["llm_calls"] == len(agents.calls) + len(judge.calls)
+    assert len(of_type(events, EventType.LLM_CALL)) == result.metrics["llm_calls"]
+    assert events.events[0].payload["engine"] == combo[0]
+
+
+@pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBO_IDS)
+async def test_every_engine_accepts_a_corrected_draft(
+    memory_bus: MemoryBus, combo: tuple[str, str]
+) -> None:
+    await ingest_documents(memory_bus)
+    agents = FakeLLM(with_manager(agents_script(fix_on_feedback=True)))
+    events = EventLog()
+
+    result = await run_combo(
+        combo, memory_bus, agents, FakeLLM(judge_script, model="fake-judge"), events=events
+    )
+
+    assert result.status == "succeeded", result.error
+    assert result.report is not None
+    assert [c.text for c in result.report.claims] == [LFP_CLAIM, SODIUM_CLAIM]
+    assert result.report.removed_claims == []
+    assert result.metrics["corrections"] == 1
+    started = [e.agent for e in of_type(events, EventType.AGENT_STARTED)]
+    workers = [agent for agent in started if agent != "manager"]
+    assert workers == ["researcher", "analyzer", "validator", "analyzer", "validator", "reporter"]
+    assert ("manager" in started) == (combo[1] == "hierarchical")
+
+
+@pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBO_IDS)
+async def test_every_engine_can_skip_validation(
+    memory_bus: MemoryBus, combo: tuple[str, str]
+) -> None:
+    await ingest_documents(memory_bus)
+    judge = FakeLLM(judge_script, model="fake-judge")
+
+    result = await run_combo(
+        combo, memory_bus, FakeLLM(with_manager(agents_script())), judge, validation=False
+    )
+
+    assert result.status == "succeeded", result.error
+    assert result.report is not None
+    assert [c.text for c in result.report.claims] == [LFP_CLAIM, SODIUM_CLAIM, PLANTED_CLAIM]
+    assert judge.calls == []
+    assert result.judge is None
+
+
+async def test_hierarchical_workers_carry_their_brief_in_the_backstory(
+    memory_bus: MemoryBus,
+) -> None:
+    await ingest_documents(memory_bus)
+    agents = FakeLLM(with_manager(agents_script(fix_on_feedback=True)))
+
+    await run_combo(
+        ("crewai", "hierarchical"), memory_bus, agents, FakeLLM(judge_script, model="fake-judge")
+    )
+
+    analyzer_system = calls_for(agents, "Analyzer")[0][0].content
+    assert "Your brief for this run" in analyzer_system
+    assert "Sodium-ion handles cold." in analyzer_system  # refreshed after the Researcher finished
+
+
+async def test_autogen_team_stops_when_the_reporter_speaks(memory_bus: MemoryBus) -> None:
+    await ingest_documents(memory_bus)
+    agents = FakeLLM(agents_script(fix_on_feedback=True))
+    events = EventLog()
+
+    result = await run_combo(
+        ("autogen", "sequential"),
+        memory_bus,
+        agents,
+        FakeLLM(judge_script, model="fake-judge"),
+        events=events,
+    )
+
+    finished = [e.agent for e in of_type(events, EventType.AGENT_FINISHED)]
+    assert finished == ["researcher", "analyzer", "validator", "analyzer", "validator", "reporter"]
+    assert result.agent_outputs["validator"].startswith("APPROVED")
+    assert len(calls_for(agents, "Reporter")) == 1
+
+
+def lazy_manager(script: Script, *, delegates_when_told: bool) -> Script:
+    """A Manager that answers tasks itself, like Mistral did in a real hierarchical run."""
+    delegating = with_manager(script)
+
+    def respond(messages: Sequence[Message]) -> str:
+        if not messages[0].content.startswith("You are Manager"):
+            return script(messages)
+        request = messages[1].content
+        retry = "You answered this task yourself" in request or "Previous attempt" in request
+        if delegates_when_told and retry:
+            return delegating(messages)
+        if "Delegate this task to the Researcher" in request:
+            return final({"findings": []})
+        if "Delegate this task to the Analyzer" in request:
+            return final(
+                {"claims": [{"text": LFP_CLAIM, "evidence_ids": ["E1"]}], "recommendation": "LFP"}
+            )
+        return final({"title": "Direct answer", "summary": "", "recommendation": "LFP"})
+
+    return respond
+
+
+async def test_a_manager_that_answers_itself_is_sent_back_to_delegate(
+    memory_bus: MemoryBus,
+) -> None:
+    await ingest_documents(memory_bus)
+    agents = FakeLLM(lazy_manager(agents_script(fix_on_feedback=True), delegates_when_told=True))
+    events = EventLog()
+
+    result = await run_combo(
+        ("crewai", "hierarchical"),
+        memory_bus,
+        agents,
+        FakeLLM(judge_script, model="fake-judge"),
+        events=events,
+    )
+
+    assert result.status == "succeeded", result.error
+    assert result.metrics["manager_answered_directly"] == 0
+    started = {e.agent for e in of_type(events, EventType.AGENT_STARTED)}
+    assert {"researcher", "analyzer", "reporter"} <= started
+    assert result.report is not None
+    assert [c.text for c in result.report.claims] == [LFP_CLAIM, SODIUM_CLAIM]
+
+
+async def test_a_manager_that_never_delegates_is_counted(memory_bus: MemoryBus) -> None:
+    await ingest_documents(memory_bus)
+    agents = FakeLLM(lazy_manager(agents_script(), delegates_when_told=False))
+    events = EventLog()
+
+    result = await run_combo(
+        ("crewai", "hierarchical"),
+        memory_bus,
+        agents,
+        FakeLLM(judge_script, model="fake-judge"),
+        events=events,
+    )
+
+    assert result.status == "succeeded", result.error
+    assert result.metrics["manager_answered_directly"] == 3
+    started = {e.agent for e in of_type(events, EventType.AGENT_STARTED)}
+    assert started.isdisjoint({"researcher", "analyzer", "reporter"})
+    assert result.report is not None
+    assert result.report.title == "Direct answer"

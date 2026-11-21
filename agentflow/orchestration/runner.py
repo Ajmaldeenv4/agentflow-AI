@@ -12,8 +12,10 @@ logger = logging.getLogger(__name__)
 
 OrchestratorFactory = Callable[[RunRequest], Orchestrator]
 
-# Phase 4 adds ("crewai", "hierarchical") and ("autogen", "sequential").
-SUPPORTED_COMBINATIONS = frozenset({("crewai", "sequential")})
+# AutoGen has one mode: a selector group chat (requested as "sequential", the default).
+SUPPORTED_COMBINATIONS = frozenset(
+    {("crewai", "sequential"), ("crewai", "hierarchical"), ("autogen", "sequential")}
+)
 
 
 class UnsupportedRunError(ValueError):

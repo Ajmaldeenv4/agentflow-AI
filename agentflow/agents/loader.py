@@ -6,6 +6,8 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError
 
 AGENT_NAMES = ("researcher", "analyzer", "validator", "reporter")
+MANAGER = "manager"  # only used by CrewAI's hierarchical mode
+ALL_AGENTS = (*AGENT_NAMES, MANAGER)
 DEFAULT_DIR = Path(__file__).parent
 
 
@@ -35,7 +37,7 @@ class AgentSpec(BaseModel):
 
 
 def load_agent_specs(
-    directory: Path = DEFAULT_DIR, names: tuple[str, ...] = AGENT_NAMES
+    directory: Path = DEFAULT_DIR, names: tuple[str, ...] = ALL_AGENTS
 ) -> dict[str, AgentSpec]:
     specs: dict[str, AgentSpec] = {}
     for name in names:

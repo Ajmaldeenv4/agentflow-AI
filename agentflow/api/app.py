@@ -2,12 +2,13 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agentflow import __version__
-from agentflow.agents.loader import load_agent_specs
+from agentflow.agents.loader import AgentSpec, load_agent_specs
 from agentflow.api.health import router as health_router
 from agentflow.api.routes.documents import router as documents_router
 from agentflow.api.routes.runs import router as runs_router
@@ -16,6 +17,7 @@ from agentflow.llm.base import LLMClient
 from agentflow.llm.gemini import GeminiClient
 from agentflow.llm.ollama import OllamaClient
 from agentflow.memory.bus import MemoryBus, persistent_client
+from agentflow.orchestration.autogen_engine import AutoGenOrchestrator
 from agentflow.orchestration.base import Orchestrator, RunRequest
 from agentflow.orchestration.crewai_engine import CrewAIOrchestrator
 from agentflow.orchestration.runner import RunManager
@@ -29,6 +31,29 @@ def select_judge(settings: Settings, fallback: LLMClient) -> tuple[LLMClient, st
     if key:
         return GeminiClient(key, settings.gemini_model), f"gemini:{settings.gemini_model}"
     return fallback, f"ollama:{fallback.model} (fallback: GEMINI_API_KEY not set)"
+
+
+def build_orchestrator(
+    request: RunRequest,
+    settings: Settings,
+    *,
+    llm: LLMClient,
+    bus: MemoryBus,
+    specs: dict[str, AgentSpec],
+    judge: tuple[LLMClient, str],
+) -> Orchestrator:
+    """Both engines get the same agents, tools, judge and limits, so they compare fairly."""
+    common: dict[str, Any] = {
+        "judge_llm": judge[0],
+        "judge_name": judge[1],
+        "max_corrections": settings.max_corrections,
+        "retrieval_k": settings.retrieval_k,
+        "web_search": web_search if settings.web_search_enabled else None,
+        "context_window": settings.ollama_num_ctx,
+    }
+    if request.engine == "autogen":
+        return AutoGenOrchestrator(llm, bus, specs, **common)
+    return CrewAIOrchestrator(llm, bus, specs, mode=request.mode, **common)
 
 
 def create_app(
@@ -68,17 +93,8 @@ def create_app(
             judge_llm, judge_name = select_judge(settings, llm)
 
             def build(request: RunRequest) -> Orchestrator:
-                return CrewAIOrchestrator(
-                    llm,
-                    bus,
-                    specs,
-                    mode=request.mode,
-                    judge_llm=judge_llm,
-                    judge_name=judge_name,
-                    max_corrections=settings.max_corrections,
-                    retrieval_k=settings.retrieval_k,
-                    web_search=web_search if settings.web_search_enabled else None,
-                    context_window=settings.ollama_num_ctx,
+                return build_orchestrator(
+                    request, settings, llm=llm, bus=bus, specs=specs, judge=(judge_llm, judge_name)
                 )
 
             owned_manager = RunManager(store, build, max_concurrent=settings.max_concurrent_runs)
