@@ -1,0 +1,30 @@
+{"id": "q01", "question": "Compare the battery chemistries in the documents and recommend one for a budget e-scooter.", "paraphrase": "Compare the battery chemistries in the documents and recommend one for a cheap e-scooter."}
+{"id": "q02", "question": "Which battery chemistry is safest for an e-scooter that is charged indoors?", "paraphrase": "Which battery chemistry is safest for an e-scooter that is charged inside a flat?"}
+{"id": "q03", "question": "Why do long-range electric cars mostly use NMC cells instead of LFP?", "paraphrase": "Why do long-range electric cars mainly use NMC cells instead of LFP?"}
+{"id": "q04", "question": "Which chemistry performs best in freezing weather, and what are its drawbacks?", "paraphrase": "Which chemistry performs best in freezing temperatures, and what are its drawbacks?"}
+{"id": "q05", "question": "How does the cycle life of LFP compare with NMC and lead-acid?", "paraphrase": "How does the cycle life of LFP compare with NMC and lead-acid batteries?"}
+{"id": "q06", "question": "Is lead-acid a good choice for a modern e-scooter? Explain the trade-offs.", "paraphrase": "Is lead-acid a sensible choice for a modern e-scooter? Explain the trade-offs."}
+{"id": "q07", "question": "What supply-chain risks come with NMC batteries?", "paraphrase": "What supply-chain risks come with NMC battery cells?"}
+{"id": "q08", "question": "Are solid-state batteries a practical choice for budget vehicles in 2025?", "paraphrase": "Are solid-state batteries a practical option for budget vehicles in 2025?"}
+{"id": "q09", "question": "What does a battery management system do, and why does it matter for NMC packs?", "paraphrase": "What does a battery management system do, and why is it important for NMC packs?"}
+{"id": "q10", "question": "What causes most e-scooter and e-bike battery fires?", "paraphrase": "What causes most e-scooter and e-bike battery fires today?"}
+{"id": "q11", "question": "Which chemistry should a shared e-scooter fleet choose, and why?", "paraphrase": "Which chemistry should a shared e-scooter rental fleet choose, and why?"}
+{"id": "q12", "question": "How much cheaper are LFP packs than NMC packs, and why?", "paraphrase": "How much cheaper are LFP battery packs than NMC packs, and why?"}
+{"id": "q13", "question": "What are the energy densities of LFP, NMC, sodium-ion and lead-acid?", "paraphrase": "What are the energy densities of LFP, NMC, sodium-ion and lead-acid cells?"}
+{"id": "q14", "question": "When does sodium-ion make sense instead of LFP?", "paraphrase": "When does sodium-ion make more sense than LFP?"}
+{"id": "q15", "question": "What limits the adoption of solid-state batteries today?", "paraphrase": "What limits the adoption of solid-state batteries at the moment?"}
+{"id": "q16", "question": "Why is LFP less prone to thermal runaway than NMC?", "paraphrase": "Why is LFP less likely to suffer thermal runaway than NMC?"}
+{"id": "q17", "question": "How big is a typical commuter e-scooter battery, and how far does it go?", "paraphrase": "How big is a typical commuter e-scooter battery, and what range does it give?"}
+{"id": "q18", "question": "What are the downsides of LFP for cold climates?", "paraphrase": "What are the drawbacks of LFP in cold climates?"}
+{"id": "q19", "question": "Which chemistry has the lowest upfront cost, and is it the cheapest to own?", "paraphrase": "Which chemistry has the lowest upfront price, and is it the cheapest to own?"}
+{"id": "q20", "question": "What nominal voltages do LFP and NMC cells have?", "paraphrase": "What nominal voltages do LFP and NMC cells run at?"}
+{"id": "q21", "question": "How did lithium-ion pack prices develop, and where were they in 2024?", "paraphrase": "How did lithium-ion pack prices change, and where were they in 2024?"}
+{"id": "q22", "question": "Which chemistry is easiest to ship safely, and why?", "paraphrase": "Which chemistry is easiest to transport safely, and why?"}
+{"id": "q23", "question": "Recommend a battery for a lightweight, long-range e-bike and justify it.", "paraphrase": "Recommend a battery for a light, long-range e-bike and justify it."}
+{"id": "q24", "question": "How recyclable are lead-acid batteries, and what are their environmental risks?", "paraphrase": "How recyclable are lead-acid batteries, and what are the environmental risks?"}
+{"id": "q25", "question": "Which chemistries avoid cobalt entirely?", "paraphrase": "Which battery chemistries avoid cobalt completely?"}
+{"id": "q26", "question": "How should a budget e-scooter maker weigh pack weight against cost?", "paraphrase": "How should a budget e-scooter maker balance pack weight against cost?"}
+{"id": "q27", "question": "What makes NMC suitable for fast charging?", "paraphrase": "What makes NMC cells suitable for fast charging?"}
+{"id": "q28", "question": "Summarise the strengths and weaknesses of sodium-ion cells.", "paraphrase": "Summarise the main strengths and weaknesses of sodium-ion cells."}
+{"id": "q29", "question": "Which chemistry would you avoid for an apartment-stored scooter, and why?", "paraphrase": "Which chemistry would you avoid for a scooter stored in an apartment, and why?"}
+{"id": "q30", "question": "Rank LFP, NMC, sodium-ion and lead-acid for a budget e-scooter.", "paraphrase": "Rank LFP, NMC, sodium-ion and lead-acid for a cheap e-scooter."}

@@ -79,6 +79,15 @@ class EvidenceRegistry:
                 recorded.append(self._store(source, finding.claim.strip(), agent))
         return recorded
 
+    @classmethod
+    def from_evidence(cls, run_id: str, evidence: Sequence[Evidence]) -> "EvidenceRegistry":
+        """A registry holding a finished run's evidence (e.g. to re-judge its report)."""
+        registry = cls(run_id)
+        for item in evidence:
+            registry._sources[item.id] = Source(item.id, item.source, item.snippet, item.id)
+            registry._evidence[item.id] = item
+        return registry
+
     def record_sources_as_evidence(self, agent: str) -> list[Evidence]:
         """Fallback when the Researcher's output is unusable: every source becomes evidence."""
         with self._lock:

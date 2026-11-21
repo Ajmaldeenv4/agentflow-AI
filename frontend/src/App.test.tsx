@@ -156,7 +156,7 @@ describe('runs page', () => {
 
 describe('new run page', () => {
   it('starts a run with the chosen engine and opens it', async () => {
-    const fetchMock = mockFetch((url) => (url === '/runs' ? { run_id: 'run-9' } : {}))
+    const fetchMock = mockFetch((url) => (url === '/api/runs' ? { run_id: 'run-9' } : {}))
     render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>

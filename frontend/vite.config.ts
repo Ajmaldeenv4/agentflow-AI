@@ -6,12 +6,13 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    // The API runs on :8000 in development; proxy its paths so the app can use relative URLs.
+    // The API runs on :8000 in development; /api/* is forwarded there with the prefix removed.
     proxy: {
-      ...Object.fromEntries(
-        ['/runs', '/documents', '/health'].map((path) => [path, 'http://localhost:8000']),
-      ),
-      '/ws': { target: 'ws://localhost:8000', ws: true },
+      '/api': {
+        target: 'http://localhost:8000',
+        ws: true,
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
     },
   },
   test: {
