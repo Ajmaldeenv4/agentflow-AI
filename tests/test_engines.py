@@ -13,6 +13,7 @@ from agentflow.agents.loader import load_agent_specs
 from agentflow.events import EventLog, EventType
 from agentflow.llm.base import LLMError, Message
 from agentflow.llm.fake import FakeLLM
+from agentflow.memory.artifacts import CacheSettings
 from agentflow.memory.bus import MemoryBus
 from agentflow.memory.ingest import chunk_document
 from agentflow.orchestration.autogen_engine import AutoGenOrchestrator
@@ -383,9 +384,13 @@ async def run_combo(
     *,
     validation: bool = True,
     events: EventLog | None = None,
+    cache: CacheSettings | None = None,
+    question: str = QUESTION,
+    run_id: str = "run-1",
 ) -> RunResult:
     engine, mode = combo
     common = {
+        "cache": cache,
         "judge_llm": judge,
         "judge_name": "fake-judge",
         "max_corrections": 2,
@@ -397,8 +402,8 @@ async def run_combo(
         orchestrator = AutoGenOrchestrator(agents, bus, load_agent_specs(), **common)
     else:
         orchestrator = CrewAIOrchestrator(agents, bus, load_agent_specs(), mode=mode, **common)
-    request = RunRequest(question=QUESTION, engine=engine, mode=mode, validation=validation)
-    return await orchestrator.run("run-1", request, events or EventLog())
+    request = RunRequest(question=question, engine=engine, mode=mode, validation=validation)
+    return await orchestrator.run(run_id, request, events or EventLog())
 
 
 @pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBO_IDS)
@@ -569,3 +574,60 @@ async def test_a_manager_that_never_delegates_is_counted(memory_bus: MemoryBus) 
     assert started.isdisjoint({"researcher", "analyzer", "reporter"})
     assert result.report is not None
     assert result.report.title == "Direct answer"
+
+
+@pytest.mark.parametrize("combo", COMBINATIONS, ids=COMBO_IDS)
+@pytest.mark.parametrize(
+    "repeat_question",
+    [QUESTION, "Which battery chemistry suits a cheap e-scooter?"],
+    ids=["same-question", "similar-question"],
+)
+async def test_a_repeat_or_similar_question_is_answered_from_memory(
+    memory_bus: MemoryBus, combo: tuple[str, str], repeat_question: str
+) -> None:
+    await ingest_documents(memory_bus)
+    cache = CacheSettings(threshold=0.92)
+
+    def agents() -> FakeLLM:
+        return FakeLLM(with_manager(agents_script(fix_on_feedback=True)))
+
+    first = await run_combo(
+        combo, memory_bus, agents(), FakeLLM(judge_script, model="fake-judge"), cache=cache
+    )
+    events = EventLog()
+    second_agents, second_judge = agents(), FakeLLM(judge_script, model="fake-judge")
+    second = await run_combo(
+        combo,
+        memory_bus,
+        second_agents,
+        second_judge,
+        cache=cache,
+        events=events,
+        question=repeat_question,
+        run_id="run-2",
+    )
+
+    assert first.metrics["memory_hits"] == 0
+    assert first.metrics["llm_calls"] > 0
+    # Every sub-task repeats, so nothing reaches a model the second time.
+    assert second.metrics["llm_calls"] == 0
+    assert second_agents.calls == [] and second_judge.calls == []
+    assert second.metrics["memory_hits"] == first.metrics["llm_calls"]
+    assert len(of_type(events, EventType.MEMORY_HIT)) == second.metrics["memory_hits"]
+    assert of_type(events, EventType.LLM_CALL) == []
+    assert second.report is not None and first.report is not None
+    assert second.report.claims == first.report.claims
+
+
+async def test_without_the_cache_a_repeat_calls_the_models_again(memory_bus: MemoryBus) -> None:
+    await ingest_documents(memory_bus)
+    agents = FakeLLM(agents_script(fix_on_feedback=True))
+    combo = ("crewai", "sequential")
+
+    first = await run_combo(combo, memory_bus, agents, FakeLLM(judge_script, model="j"))
+    second = await run_combo(
+        combo, memory_bus, agents, FakeLLM(judge_script, model="j"), run_id="run-2"
+    )
+
+    assert second.metrics["llm_calls"] == first.metrics["llm_calls"] > 0
+    assert second.metrics["memory_hits"] == 0

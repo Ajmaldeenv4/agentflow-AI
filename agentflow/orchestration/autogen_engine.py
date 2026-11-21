@@ -24,8 +24,9 @@ from autogen_core import CancellationToken
 from agentflow.agents.loader import AgentSpec
 from agentflow.agents.schemas import Claim, Draft
 from agentflow.events import EventSink, EventType
-from agentflow.llm.accounting import CallbackClient, MeteredClient, RunMeter
+from agentflow.llm.accounting import CallbackClient, RunMeter
 from agentflow.llm.base import LLMClient, LLMResponse, Message
+from agentflow.memory.artifacts import CacheSettings
 from agentflow.memory.bus import MemoryBus
 from agentflow.memory.models import SearchHit
 from agentflow.orchestration.autogen_client import AutoGenClientAdapter
@@ -36,6 +37,8 @@ from agentflow.orchestration.common import (
     build_result,
     claims_text,
     failed_result,
+    make_artifact_cache,
+    metered_client,
     record_findings,
     store_evidence,
 )
@@ -217,6 +220,7 @@ class AutoGenOrchestrator(Orchestrator):
         tool_k: int = 4,
         web_search: WebSearchFn | None = None,
         context_window: int = 8192,
+        cache: CacheSettings | None = None,
     ) -> None:
         missing = [name for name in AGENTS if name not in specs]
         if missing:
@@ -231,6 +235,7 @@ class AutoGenOrchestrator(Orchestrator):
         self.tool_k = tool_k
         self.web_search = web_search
         self.context_window = context_window
+        self.cache = cache
 
     async def run(self, run_id: str, request: RunRequest, events: EventSink) -> RunResult:
         meter = RunMeter()
@@ -270,12 +275,13 @@ class AutoGenOrchestrator(Orchestrator):
     ) -> RunResult:
         question = request.question
         tracker = CallTracker(emit)
+        cache = make_artifact_cache(self.bus, request, self.cache)
 
         def observed(agent: str, client: LLMClient, purpose: str | None = None) -> LLMClient:
             async def on_response(response: LLMResponse) -> None:
                 await tracker.record(agent, response, purpose)
 
-            return CallbackClient(MeteredClient(client, meter), on_response)
+            return CallbackClient(metered_client(client, meter, cache), on_response)
 
         def autogen_client(agent: str) -> AutoGenClientAdapter:
             return AutoGenClientAdapter(

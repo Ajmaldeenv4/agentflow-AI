@@ -19,6 +19,7 @@ class LLMResponse(BaseModel):
     tokens_in: int = 0
     tokens_out: int = 0
     latency_ms: float = 0.0
+    cached: bool = False  # True when the artifact cache answered instead of the model
 
 
 class LLMError(RuntimeError):

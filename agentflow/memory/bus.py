@@ -131,6 +131,58 @@ class MemoryBus:
         ]
         return sorted(records, key=lambda record: record.created_at)
 
+    # Artifacts (the cache of earlier LLM work, spec §4.3)
+
+    async def put_artifact(
+        self, artifact_id: str, question: str, metadata: dict[str, str | int | float]
+    ) -> None:
+        [vector] = await self.embedder.embed([question])
+        await asyncio.to_thread(
+            self._collections[ARTIFACTS].upsert,
+            ids=[artifact_id],
+            embeddings=[vector],
+            documents=[question],
+            metadatas=[metadata],
+        )
+
+    async def get_artifact(self, artifact_id: str) -> dict[str, Any] | None:
+        result = await asyncio.to_thread(
+            self._collections[ARTIFACTS].get, ids=[artifact_id], include=["metadatas"]
+        )
+        metadatas = result["metadatas"] or []
+        return dict(metadatas[0]) if metadatas else None
+
+    async def find_artifact(
+        self, question_vector: list[float], template_hash: str, created_after: float
+    ) -> tuple[dict[str, Any], float] | None:
+        """The closest fresh artifact for the same sub-task, with its cosine similarity."""
+        result = await asyncio.to_thread(
+            self._collections[ARTIFACTS].query,
+            query_embeddings=[question_vector],
+            n_results=1,
+            where={
+                "$and": [
+                    {"template_hash": template_hash},
+                    {"created_at": {"$gte": created_after}},
+                ]
+            },
+            include=["metadatas", "distances"],
+        )
+        metadatas, distances = _first(result["metadatas"]), _first(result["distances"])
+        if not metadatas:
+            return None
+        return dict(metadatas[0]), round(1.0 - distances[0], 4)
+
+    async def clear_artifacts(self) -> int:
+        collection = self._collections[ARTIFACTS]
+        ids = (await asyncio.to_thread(collection.get, include=[]))["ids"]
+        if ids:
+            await asyncio.to_thread(collection.delete, ids=ids)
+        return len(ids)
+
+    async def artifact_count(self) -> int:
+        return await asyncio.to_thread(self._collections[ARTIFACTS].count)
+
     # Health
 
     async def heartbeat(self) -> int:

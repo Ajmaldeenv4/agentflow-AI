@@ -16,6 +16,7 @@ from agentflow.config import Settings, get_settings
 from agentflow.llm.base import LLMClient
 from agentflow.llm.gemini import GeminiClient
 from agentflow.llm.ollama import OllamaClient
+from agentflow.memory.artifacts import CacheSettings
 from agentflow.memory.bus import MemoryBus, persistent_client
 from agentflow.orchestration.autogen_engine import AutoGenOrchestrator
 from agentflow.orchestration.base import Orchestrator, RunRequest
@@ -50,6 +51,11 @@ def build_orchestrator(
         "retrieval_k": settings.retrieval_k,
         "web_search": web_search if settings.web_search_enabled else None,
         "context_window": settings.ollama_num_ctx,
+        "cache": CacheSettings(
+            enabled=settings.artifact_cache_enabled,
+            threshold=settings.artifact_sim_threshold,
+            ttl_seconds=settings.artifact_ttl_hours * 3600,
+        ),
     }
     if request.engine == "autogen":
         return AutoGenOrchestrator(llm, bus, specs, **common)
