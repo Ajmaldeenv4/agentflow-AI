@@ -1,0 +1,398 @@
+{
+  "judge": "ollama:mistral:7b-instruct (no GEMINI_API_KEY)",
+  "questions": 3,
+  "runs": [
+    {
+      "question_id": "q01",
+      "config": "validation-off",
+      "status": "succeeded",
+      "claims": 1,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 3,
+        "tokens_in": 3373,
+        "tokens_out": 928,
+        "memory_hits": 0,
+        "seconds": 32.181,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q01",
+      "config": "validation-on",
+      "status": "succeeded",
+      "claims": 3,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 4651,
+        "tokens_out": 725,
+        "memory_hits": 0,
+        "seconds": 18.304,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q02",
+      "config": "validation-off",
+      "status": "succeeded",
+      "claims": 4,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 3,
+        "tokens_in": 3917,
+        "tokens_out": 681,
+        "memory_hits": 0,
+        "seconds": 17.904,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q02",
+      "config": "validation-on",
+      "status": "succeeded",
+      "claims": 3,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 5506,
+        "tokens_out": 1026,
+        "memory_hits": 0,
+        "seconds": 26.816,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q03",
+      "config": "validation-off",
+      "status": "succeeded",
+      "claims": 1,
+      "unsupported": 1,
+      "metrics": {
+        "llm_calls": 3,
+        "tokens_in": 4393,
+        "tokens_out": 462,
+        "memory_hits": 0,
+        "seconds": 14.31,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q03",
+      "config": "validation-on",
+      "status": "succeeded",
+      "claims": 1,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 5020,
+        "tokens_out": 583,
+        "memory_hits": 0,
+        "seconds": 18.388,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q01",
+      "config": "memory-first",
+      "status": "succeeded",
+      "claims": 4,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 5541,
+        "tokens_out": 1408,
+        "memory_hits": 0,
+        "seconds": 37.895,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q01",
+      "config": "memory-repeat",
+      "status": "succeeded",
+      "claims": 4,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "memory_hits": 4,
+        "seconds": 0.864,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q01",
+      "config": "memory-similar",
+      "status": "succeeded",
+      "claims": 4,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "memory_hits": 4,
+        "seconds": 0.753,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q02",
+      "config": "memory-first",
+      "status": "succeeded",
+      "claims": 6,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 8,
+        "tokens_in": 16657,
+        "tokens_out": 2363,
+        "memory_hits": 0,
+        "seconds": 77.659,
+        "corrections": 2,
+        "claims_flagged": 3,
+        "claims_removed": 1,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q02",
+      "config": "memory-repeat",
+      "status": "succeeded",
+      "claims": 6,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "memory_hits": 8,
+        "seconds": 1.012,
+        "corrections": 2,
+        "claims_flagged": 3,
+        "claims_removed": 1,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q02",
+      "config": "memory-similar",
+      "status": "succeeded",
+      "claims": 6,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "memory_hits": 8,
+        "seconds": 0.907,
+        "corrections": 2,
+        "claims_flagged": 3,
+        "claims_removed": 1,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q03",
+      "config": "memory-first",
+      "status": "succeeded",
+      "claims": 6,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 6242,
+        "tokens_out": 1614,
+        "memory_hits": 0,
+        "seconds": 44.432,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q03",
+      "config": "memory-repeat",
+      "status": "succeeded",
+      "claims": 6,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "memory_hits": 4,
+        "seconds": 1.317,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q03",
+      "config": "memory-similar",
+      "status": "succeeded",
+      "claims": 6,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 6349,
+        "tokens_out": 1607,
+        "memory_hits": 0,
+        "seconds": 40.728,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q01",
+      "config": "engine-crewai-hierarchical",
+      "status": "failed",
+      "claims": 0,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 9745,
+        "tokens_out": 3597,
+        "memory_hits": 0,
+        "seconds": 81.016
+      },
+      "error": "LLMError: Ollama returned 500: model runner has unexpectedly stopped, this may be due to resource limitations or an internal error, check ollama server logs for details"
+    },
+    {
+      "question_id": "q02",
+      "config": "engine-crewai-hierarchical",
+      "status": "succeeded",
+      "claims": 1,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 7,
+        "tokens_in": 16100,
+        "tokens_out": 4924,
+        "memory_hits": 0,
+        "seconds": 125.748,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0,
+        "manager_answered_directly": 3
+      },
+      "error": null
+    },
+    {
+      "question_id": "q03",
+      "config": "engine-crewai-hierarchical",
+      "status": "failed",
+      "claims": 0,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 9,
+        "tokens_in": 16476,
+        "tokens_out": 7692,
+        "memory_hits": 0,
+        "seconds": 171.641
+      },
+      "error": "DraftParseError: Draft is not valid JSON for the Draft schema, even after one OutputFixingParser attempt: Failed to parse Draft from completion {\"$defs\": {\"Claim\": {\"properties\": {\"text\": {\"minLength\": 1, \"title\": \"Text\", \"type\": \"string\"}, \"evidence_ids\": {\"items\": {\"type\": \"string\"}, \"title\": \"Evidence Ids\", \"type\": \"array\"}}, \"required\": [\"text\"], \"title\": \"Claim\", \"type\": \"object\"}}, \"properties\": {\"claims\": {\"items\": {\"$ref\": \"#/$defs/Claim\"}, \"title\": \"Claims\", \"type\": \"array\"}, \"recommendation\": {\"default\": \"\", \"title\": \"Recommendation\", \"type\": \"string\"}}, \"required\": [\"claims\"]}. Got: 1 validation error for Draft\nclaims\n  Field required [type=missing, input_value={'$defs': {'Claim': {'pro... 'required': ['claims']}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.12/v/missing\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/OUTPUT_PARSING_FAILURE "
+    },
+    {
+      "question_id": "q01",
+      "config": "engine-autogen-sequential",
+      "status": "succeeded",
+      "claims": 2,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 3415,
+        "tokens_out": 692,
+        "memory_hits": 0,
+        "seconds": 16.654,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q02",
+      "config": "engine-autogen-sequential",
+      "status": "succeeded",
+      "claims": 1,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 4016,
+        "tokens_out": 579,
+        "memory_hits": 0,
+        "seconds": 15.019,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    },
+    {
+      "question_id": "q03",
+      "config": "engine-autogen-sequential",
+      "status": "succeeded",
+      "claims": 2,
+      "unsupported": 0,
+      "metrics": {
+        "llm_calls": 4,
+        "tokens_in": 3273,
+        "tokens_out": 610,
+        "memory_hits": 0,
+        "seconds": 15.132,
+        "corrections": 0,
+        "claims_flagged": 0,
+        "claims_removed": 0,
+        "draft_fix_attempts": 0
+      },
+      "error": null
+    }
+  ]
+}
