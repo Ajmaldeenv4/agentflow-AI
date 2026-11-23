@@ -136,10 +136,12 @@ class RunStore:
     async def fail(self, run_id: str, error: str) -> None:
         await self._update(run_id, status="failed", finished_at=_now(), error=error)
 
-    async def add_event(self, event: Event) -> None:
-        def write(session: Session) -> None:
-            session.add(
-                EventRow(
+    async def add_event(self, event: Event) -> int:
+        """Store an event; returns its sequence number (the row id)."""
+
+        def write() -> int:
+            with self._session.begin() as session:
+                row = EventRow(
                     run_id=event.run_id,
                     ts=event.ts,
                     type=event.type.value,
@@ -148,9 +150,11 @@ class RunStore:
                     tokens=event.tokens,
                     latency_ms=event.latency_ms,
                 )
-            )
+                session.add(row)
+                session.flush()
+                return row.id
 
-        await self._write(write)
+        return await self._serialized(write)
 
     # Reads
 
@@ -213,6 +217,7 @@ class RunStore:
                         payload=row.payload or {},
                         tokens=row.tokens,
                         latency_ms=row.latency_ms,
+                        seq=row.id,
                     )
                     for row in rows
                 ]

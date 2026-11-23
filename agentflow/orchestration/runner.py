@@ -5,8 +5,9 @@ import logging
 import uuid
 from collections.abc import Callable
 
+from agentflow.events import Event, EventBus, EventType
 from agentflow.orchestration.base import Orchestrator, RunRequest
-from agentflow.storage.run_store import RunStore, StoreEventSink
+from agentflow.storage.run_store import RunStore
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ class RunManager:
         supported: frozenset[tuple[str, str]] = SUPPORTED_COMBINATIONS,
     ) -> None:
         self.store = store
+        self.events = EventBus(store.add_event)
         self._factory = factory
         self._slots = asyncio.Semaphore(max_concurrent)
         self._supported = supported
@@ -67,11 +69,22 @@ class RunManager:
             async with self._slots:
                 await self.store.mark_running(run_id)
                 orchestrator = self._factory(request)
-                result = await orchestrator.run(run_id, request, StoreEventSink(self.store))
+                result = await orchestrator.run(run_id, request, self.events)
                 await self.store.finish(result)
         except asyncio.CancelledError:
-            await self.store.fail(run_id, "Cancelled: the server shut down during the run")
+            await self._fail(run_id, "Cancelled: the server shut down during the run")
             raise
         except Exception as exc:
             logger.exception("Run %s crashed", run_id)
-            await self.store.fail(run_id, f"{type(exc).__name__}: {exc}")
+            await self._fail(run_id, f"{type(exc).__name__}: {exc}")
+
+    async def _fail(self, run_id: str, error: str) -> None:
+        # Watchers (the dashboard) learn the run is over even when the engine crashed. The
+        # events go out before the status changes, so a finished status implies they were sent.
+        await self.events.emit(
+            Event(run_id=run_id, type=EventType.ERROR, payload={"message": error})
+        )
+        await self.events.emit(
+            Event(run_id=run_id, type=EventType.RUN_FINISHED, payload={"status": "failed"})
+        )
+        await self.store.fail(run_id, error)

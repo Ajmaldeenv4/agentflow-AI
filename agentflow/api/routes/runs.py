@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 from agentflow.api.deps import get_run_manager
+from agentflow.events import Event
 from agentflow.orchestration.base import RunRequest
 from agentflow.orchestration.runner import RunManager, UnsupportedRunError
 from agentflow.storage.run_store import RunDetail, RunSummary
@@ -35,6 +36,15 @@ async def list_runs(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[RunSummary]:
     return await manager.store.list_runs(limit)
+
+
+@router.get("/{run_id}/events")
+async def get_run_events(
+    run_id: str, manager: Annotated[RunManager, Depends(get_run_manager)]
+) -> list[Event]:
+    if await manager.store.get(run_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Run {run_id} not found")
+    return await manager.store.events(run_id)
 
 
 @router.get("/{run_id}")
