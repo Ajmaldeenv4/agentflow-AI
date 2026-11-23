@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -18,6 +18,8 @@ class RunRow(Base):
     question: Mapped[str] = mapped_column(Text)
     engine: Mapped[str] = mapped_column(String(16))
     mode: Mapped[str] = mapped_column(String(16))
+    validation: Mapped[bool] = mapped_column(Boolean, default=True)
+    judge: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -27,6 +29,13 @@ class RunRow(Base):
     report_markdown: Mapped[str | None] = mapped_column(Text)
     agent_outputs: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+# Columns added after the first release, with the DDL that adds them to an existing database.
+ADDED_RUN_COLUMNS = {
+    "validation": "BOOLEAN NOT NULL DEFAULT 1",
+    "judge": "TEXT",
+}
 
 
 class EventRow(Base):

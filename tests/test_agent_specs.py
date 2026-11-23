@@ -21,12 +21,23 @@ def test_all_four_agents_load_from_yaml() -> None:
 
 @pytest.mark.parametrize("name", AGENT_NAMES)
 def test_task_prompt_fills_placeholders_and_keeps_a_valid_json_example(name: str) -> None:
-    prompt = load_agent_specs()[name].task_description(question="Which cell?", evidence="[E1] x")
+    spec = load_agent_specs()[name]
+    values = {"question": "Which cell?", "evidence": "[E1] x", "claims": "- LFP is cheap. [E1]"}
+
+    prompt = spec.task_description(**values)
 
     assert "Question: Which cell?" in prompt
-    assert "[E1] x" in prompt
+    for placeholder, value in values.items():
+        if "{" + placeholder + "}" in spec.task.description:
+            assert value in prompt
+    assert "{question}" not in prompt
     example = prompt.strip().splitlines()[-1]
     assert isinstance(json.loads(example), dict)
+
+
+def test_a_missing_placeholder_value_is_reported() -> None:
+    with pytest.raises(AgentSpecError, match="validator: no value for placeholder 'claims'"):
+        load_agent_specs()["validator"].task_description(question="Which cell?")
 
 
 def copy_specs(tmp_path: Path) -> Path:

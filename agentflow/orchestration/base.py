@@ -20,6 +20,9 @@ class RunRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     engine: Engine = "crewai"
     mode: Mode = "sequential"
+    validation: bool = Field(
+        default=True, description="Run the self-correcting validation loop (off for baselines)"
+    )
 
 
 class RunResult(BaseModel):
@@ -30,6 +33,7 @@ class RunResult(BaseModel):
     evidence: list[Evidence] = Field(default_factory=list)
     agent_outputs: dict[str, str] = Field(default_factory=dict)
     metrics: dict[str, float | int] = Field(default_factory=dict)
+    judge: str | None = Field(default=None, description="Which model judged the claims, if any")
     error: str | None = None
 
 

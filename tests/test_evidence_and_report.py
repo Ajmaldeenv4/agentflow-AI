@@ -1,7 +1,7 @@
-from agentflow.agents.schemas import Claim, Draft, Finding, Report
+from agentflow.agents.schemas import Claim, Draft, Finding, Report, ReportProse
 from agentflow.memory.models import SearchHit
 from agentflow.orchestration.evidence import EvidenceRegistry, clip
-from agentflow.orchestration.report import finalize_report, render_markdown, report_from_draft
+from agentflow.orchestration.report import assemble_report, render_markdown
 
 
 def hit(chunk_id: str, text: str, source: str = "cells.pdf", page: int | None = 1) -> SearchHit:
@@ -91,22 +91,20 @@ def test_clip_collapses_whitespace_and_truncates() -> None:
     assert clip("x" * 10, 5) == "xxxx…"
 
 
-def test_finalize_report_keeps_only_claims_with_known_evidence() -> None:
-    registry = registry_with_two_sources()
-    registry.record_sources_as_evidence("researcher")
-    report = Report(
-        title="Cells",
-        claims=[
-            Claim(text="LFP is cheap.", evidence_ids=["E1", "E1", "E7"]),
-            Claim(text="Unsupported.", evidence_ids=["E9"]),
-            Claim(text="No citation."),
-        ],
+def test_report_takes_claims_from_the_validated_draft_and_prose_from_the_reporter() -> None:
+    kept = [Claim(text="LFP is cheap.", evidence_ids=["E1"])]
+    removed = [Claim(text="Unicorns.", evidence_ids=["E9"])]
+    prose = ReportProse(title="Battery choice", summary="LFP wins.", recommendation="Use LFP.")
+
+    report = assemble_report("Which cell?", prose, claims=kept, removed=removed)
+
+    assert report == Report(
+        title="Battery choice",
+        summary="LFP wins.",
+        claims=kept,
+        recommendation="Use LFP.",
+        removed_claims=removed,
     )
-
-    final = finalize_report(report, registry)
-
-    assert final.claims == [Claim(text="LFP is cheap.", evidence_ids=["E1"])]
-    assert [c.text for c in final.removed_claims] == ["Unsupported.", "No citation."]
 
 
 def test_markdown_has_findings_recommendation_removed_claims_and_cited_sources() -> None:
@@ -134,14 +132,24 @@ def test_markdown_without_claims_says_so() -> None:
     assert "_No claims were supported" in render_markdown(Report(title="T"), [])
 
 
-def test_report_from_draft() -> None:
+def test_missing_prose_falls_back_to_the_question_and_the_draft_recommendation() -> None:
     draft = Draft(claims=[Claim(text="x", evidence_ids=["E1"])], recommendation="Pick LFP.")
 
-    report = report_from_draft("Which cell?", draft)
+    report = assemble_report("Which cell?", None, claims=draft.claims, draft=draft)
 
-    assert (report.title, report.recommendation, report.claims) == (
+    assert (report.title, report.summary, report.recommendation, report.claims) == (
         "Which cell?",
+        "",
         "Pick LFP.",
         draft.claims,
     )
-    assert report_from_draft("Q", None) == Report(title="Q")
+    assert assemble_report("Q", None, claims=[]) == Report(title="Q")
+
+
+def test_markdown_skips_sources_it_does_not_know() -> None:
+    report = Report(title="T", claims=[Claim(text="Raw claim.", evidence_ids=["E9"])])
+
+    markdown = render_markdown(report, [])
+
+    assert "- Raw claim. [E9]" in markdown
+    assert "## Sources" not in markdown

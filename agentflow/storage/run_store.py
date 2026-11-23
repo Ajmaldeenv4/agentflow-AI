@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Engine, create_engine, delete, select
+from sqlalchemy import Engine, create_engine, delete, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -20,7 +20,7 @@ from agentflow.agents.schemas import Report
 from agentflow.events import Event, EventType
 from agentflow.memory.models import Evidence
 from agentflow.orchestration.base import RunRequest, RunResult, RunStatus
-from agentflow.storage.models import Base, EventRow, EvidenceRow, RunRow
+from agentflow.storage.models import ADDED_RUN_COLUMNS, Base, EventRow, EvidenceRow, RunRow
 
 T = TypeVar("T")
 
@@ -30,6 +30,8 @@ class RunSummary(BaseModel):
     question: str
     engine: str
     mode: str
+    validation: bool = True
+    judge: str | None = None
     status: RunStatus
     created_at: datetime
     started_at: datetime | None = None
@@ -70,6 +72,7 @@ class RunStore:
     def __init__(self, url: str) -> None:
         self.engine = make_engine(url)
         Base.metadata.create_all(self.engine)
+        _add_missing_columns(self.engine)
         self._session = sessionmaker(self.engine, expire_on_commit=False)
         # One operation at a time: in-memory SQLite shares a single connection across threads,
         # and without this a reader could see a half-written run.
@@ -88,6 +91,7 @@ class RunStore:
                     question=request.question,
                     engine=request.engine,
                     mode=request.mode,
+                    validation=request.validation,
                     status="queued",
                     created_at=_now(),
                     metrics={},
@@ -112,6 +116,7 @@ class RunStore:
             row.report_markdown = result.report_markdown
             row.agent_outputs = dict(result.agent_outputs)
             row.error = result.error
+            row.judge = result.judge
             session.execute(delete(EvidenceRow).where(EvidenceRow.run_id == result.run_id))
             session.add_all(
                 EvidenceRow(
@@ -247,6 +252,8 @@ def _summary_fields(row: RunRow) -> dict[str, Any]:
         "question": row.question,
         "engine": row.engine,
         "mode": row.mode,
+        "validation": bool(row.validation),
+        "judge": row.judge,
         "status": row.status,
         "created_at": _utc(row.created_at),
         "started_at": _utc(row.started_at),
@@ -263,3 +270,12 @@ class StoreEventSink:
 
     async def emit(self, event: Event) -> None:
         await self.store.add_event(event)
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """Bring an existing database up to date: create_all() never alters existing tables."""
+    existing = {column["name"] for column in inspect(engine).get_columns("runs")}
+    with engine.begin() as connection:
+        for name, ddl in ADDED_RUN_COLUMNS.items():
+            if name not in existing:
+                connection.execute(text(f"ALTER TABLE runs ADD COLUMN {name} {ddl}"))

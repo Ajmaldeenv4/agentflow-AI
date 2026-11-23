@@ -55,9 +55,11 @@ docker compose exec ollama ollama pull mistral:7b-instruct
 
 1. The question is used to retrieve the most relevant chunks. Each one gets an evidence ID (`E1`, `E2`, ...).
 2. **Researcher** (CrewAI agent, Mistral-7B) writes one finding per useful source. It can call `search_documents` (and `web_search`, if enabled) for more.
-3. **Analyzer** drafts claims, each citing evidence IDs.
-4. **Validator** checks each claim against the evidence it cites.
-5. **Reporter** writes the final report. Any claim left without a valid citation is moved to "Removed claims".
+3. **Analyzer** drafts claims, each citing evidence IDs. The draft is parsed with LangChain's `PydanticOutputParser`. If it doesn't parse, `OutputFixingParser` gets one attempt to repair it.
+4. **Validator** runs as the Analyzer task's CrewAI guardrail. It sends every claim, with the snippets it cites, to **Gemini** (or to Mistral if `GEMINI_API_KEY` isn't set; the run records which). Gemini answers `supported`, `unsupported` or `contradicted` for each. If any claim isn't supported, the draft goes back to the Analyzer with specific feedback, up to `MAX_CORRECTIONS` times (default 2).
+5. **Reporter** writes the title, summary and recommendation around the validated claims. Claims still unsupported after the retries are listed under "Removed claims".
+
+Send `"validation": false` with `POST /runs` to skip steps 3–4, for example to measure a baseline.
 
 Runs execute in the background, one at a time by default (`MAX_CONCURRENT_RUNS`). Every step is stored in SQLite as an event.
 

@@ -41,6 +41,14 @@ class ValidationOutput(BaseModel):
     verdicts: list[Verdict] = Field(default_factory=list)
 
 
+class ReportProse(BaseModel):
+    """What the Reporter writes. The claims come from the validated draft, not the Reporter."""
+
+    title: str = Field(min_length=1)
+    summary: str = ""
+    recommendation: str = ""
+
+
 class Report(BaseModel):
     title: str
     summary: str = ""
@@ -58,14 +66,22 @@ T = TypeVar("T", bound=BaseModel)
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 
 
-def parse_json_output(text: str, model: type[T]) -> T:
-    """Parse the first JSON object in `text`, tolerating code fences and surrounding prose."""
+def extract_json_block(text: str) -> str | None:
+    """The outermost {...} in `text`, ignoring code fences and surrounding prose."""
     fenced = _FENCE.search(text)
     candidate = fenced.group(1) if fenced else text
     start, end = candidate.find("{"), candidate.rfind("}")
     if start == -1 or end <= start:
+        return None
+    return candidate[start : end + 1]
+
+
+def parse_json_output(text: str, model: type[T]) -> T:
+    """Parse the first JSON object in `text`, tolerating code fences and surrounding prose."""
+    block = extract_json_block(text)
+    if block is None:
         raise OutputParseError(f"No JSON object found in output: {text[:200]!r}")
     try:
-        return model.model_validate(json.loads(candidate[start : end + 1]))
+        return model.model_validate(json.loads(block))
     except (json.JSONDecodeError, ValidationError) as exc:
         raise OutputParseError(f"Output is not a valid {model.__name__}: {exc}") from exc
