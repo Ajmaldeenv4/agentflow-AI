@@ -89,7 +89,41 @@ Before every LLM call, the **artifact cache** looks for earlier work on the same
 
 ## Results
 
-<!-- results -->
+Measured on 2026-11-23 with `python -m eval.run --limit 3`: 3 of the 30 questions, 21 runs, Mistral-7B on an RTX 4070 laptop GPU (8 GB) with 16 GB of RAM. 19 of the 21 runs succeeded. Raw output: [eval/results](eval/results/results.md).
+
+**Read these as a smoke test, not a benchmark.** There are 3 questions, one run each, and 1–7 claims per cell. **Mistral-7B judged the claims**, both inside the validation loop and for the scores, so the scores aren't independent of the loop.
+
+**Validation loop**
+
+| Metric | Without validation | With validation loop |
+|---|---|---|
+| Unsupported-claim rate | 17% (1/6) | 0% (0/7) |
+| Avg corrections per run | – | 0.0 |
+| Avg LLM calls per run | 3.0 | 4.0 |
+| Avg run time (s) | 21 | 21 |
+
+This doesn't show that the loop helps: it flagged, corrected and removed nothing in these three runs, so the one-claim difference comes from the drafts themselves. An earlier run the same day, judged by `gemini-3.6-flash`, scored 14% (1/7) without validation and 17% (1/6) with it. That run ran out of free Gemini quota before finishing, so only this part of it is reported.
+
+**Memory reuse** (average per run)
+
+| Metric | First run | Repeat question | Similar question |
+|---|---|---|---|
+| LLM calls | 5.3 | 0.0 | 1.3 |
+| Tokens | 11275 | 0 | 2652 |
+| Memory hits | 0.0 | 5.3 | 4.0 |
+| Run time (s) | 53 | 1 | 14 |
+
+All 3 repeated questions were answered without an LLM call, and so were 2 of the 3 reworded ones. The third missed the cache completely and ran all 4 calls again.
+
+**Engines**
+
+| Engine / mode | Succeeded | Unsupported-claim rate | Avg LLM calls | Avg run time (s) |
+|---|---|---|---|---|
+| crewai / sequential | 3/3 | 0% (0/7) | 4.0 | 21 |
+| crewai / hierarchical | 1/3 | 0% (0/1) | 7.0 | 126 |
+| autogen / sequential | 3/3 | 0% (0/5) | 4.0 | 16 |
+
+In hierarchical mode, one run failed because Ollama was killed when the machine ran out of RAM, and one because Mistral returned the JSON schema instead of a draft. In the run that succeeded, the Manager answered all three tasks itself instead of delegating.
 
 ## API
 
@@ -162,7 +196,9 @@ tests/             unit and integration tests
 
 - **Mistral-7B is a weak manager.** In hierarchical mode it often answers tasks itself instead of delegating, even when sent back. The run still finishes, and the `manager_answered_directly` metric reports it.
 - **Mistral-7B is a lenient judge.** Without a Gemini key it marks some placeholder or loosely supported claims as supported. Obvious cases (no valid citation, copied format examples) are caught deterministically, but Gemini is the intended judge.
-- **CPU inference is slow.** A run takes about 2–13 minutes on CPU. Uncomment the GPU block in `docker-compose.yml` if you have an NVIDIA GPU.
+- **CPU inference is slow.** A run takes about 2–13 minutes on CPU. With an NVIDIA GPU, add `docker-compose.gpu.yml` (see Quick start).
+- **Memory is tight at 16 GB of RAM.** Ollama was killed once during the evaluation when the machine ran out.
+- **Gemini's free tier is too small for the evaluation.** Its limit was 20 requests per day for `gemini-3.6-flash`, which ran out partway through 3 questions.
 - **The summary and recommendation aren't judged.** They're written only from validated claims, but only the claims themselves are checked against the evidence.
 - **The eval corpus is small.** It's a handful of short reference notes written for this project, not published papers. Swap in your own documents in `eval/documents/`.
 - **Changing models needs a fresh store.** Switching the embedding model requires clearing the Chroma volume, because vector sizes differ between models.
