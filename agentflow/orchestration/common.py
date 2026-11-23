@@ -17,11 +17,12 @@ from agentflow.agents.schemas import (
     parse_json_output,
 )
 from agentflow.events import Event, EventSink, EventType
-from agentflow.llm.accounting import RunMeter
-from agentflow.llm.base import LLMResponse
+from agentflow.llm.accounting import MeteredClient, RunMeter
+from agentflow.llm.base import LLMClient, LLMResponse
+from agentflow.memory.artifacts import ArtifactCache, CachedClient, CacheSettings
 from agentflow.memory.bus import MemoryBus
 from agentflow.memory.models import Evidence
-from agentflow.orchestration.base import RunResult
+from agentflow.orchestration.base import RunRequest, RunResult
 from agentflow.orchestration.evidence import EvidenceRegistry
 from agentflow.orchestration.report import assemble_report, render_markdown
 from agentflow.validation.loop import ValidationLoop
@@ -71,6 +72,14 @@ class CallTracker:
         if agent != self.active:
             self.active = agent
             await self.emit(EventType.AGENT_STARTED, agent=agent)
+        if response.cached:
+            await self.emit(
+                EventType.MEMORY_HIT,
+                agent=agent,
+                payload={"model": response.model, **({"purpose": purpose} if purpose else {})},
+                latency_ms=response.latency_ms,
+            )
+            return
         payload: dict[str, Any] = {
             "model": response.model,
             "tokens_in": response.tokens_in,
@@ -85,6 +94,22 @@ class CallTracker:
             tokens=response.tokens_in + response.tokens_out,
             latency_ms=response.latency_ms,
         )
+
+
+def make_artifact_cache(
+    bus: MemoryBus, request: RunRequest, settings: CacheSettings | None
+) -> ArtifactCache | None:
+    if settings is None or not settings.enabled or not request.use_cache:
+        return None
+    return ArtifactCache(
+        bus, request.question, threshold=settings.threshold, ttl_seconds=settings.ttl_seconds
+    )
+
+
+def metered_client(client: LLMClient, meter: RunMeter, cache: ArtifactCache | None) -> LLMClient:
+    """Every engine's clients: metered, and answered from the artifact cache when possible."""
+    inner = MeteredClient(client, meter)
+    return CachedClient(inner, cache, meter) if cache is not None else inner
 
 
 def try_parse(raw: str, model: type[M]) -> M | None:

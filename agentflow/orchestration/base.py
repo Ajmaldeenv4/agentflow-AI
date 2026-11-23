@@ -23,6 +23,9 @@ class RunRequest(BaseModel):
     validation: bool = Field(
         default=True, description="Run the self-correcting validation loop (off for baselines)"
     )
+    use_cache: bool = Field(
+        default=True, description="Reuse matching earlier LLM work from the artifact cache"
+    )
 
 
 class RunResult(BaseModel):

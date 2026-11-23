@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/agentflow.db"
 
     # Memory bus / artifact cache
+    artifact_cache_enabled: bool = True
     artifact_sim_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
     artifact_ttl_hours: int = Field(default=168, gt=0)
 

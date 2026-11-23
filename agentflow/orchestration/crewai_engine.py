@@ -24,8 +24,9 @@ from crewai.tasks.task_output import TaskOutput
 from agentflow.agents.loader import MANAGER, AgentSpec
 from agentflow.agents.schemas import Claim, Draft
 from agentflow.events import EventSink, EventType
-from agentflow.llm.accounting import CallbackClient, MeteredClient, RunMeter
+from agentflow.llm.accounting import CallbackClient, RunMeter
 from agentflow.llm.base import LLMClient, LLMResponse
+from agentflow.memory.artifacts import CacheSettings
 from agentflow.memory.bus import MemoryBus
 from agentflow.memory.models import SearchHit
 from agentflow.orchestration.base import Mode, Orchestrator, RunRequest, RunResult
@@ -35,6 +36,8 @@ from agentflow.orchestration.common import (
     build_result,
     claims_text,
     failed_result,
+    make_artifact_cache,
+    metered_client,
     record_findings,
     store_evidence,
 )
@@ -80,6 +83,7 @@ class CrewAIOrchestrator(Orchestrator):
         tool_k: int = 4,
         web_search: WebSearchFn | None = None,
         context_window: int = 8192,
+        cache: CacheSettings | None = None,
     ) -> None:
         required = (*AGENTS, MANAGER) if mode == "hierarchical" else AGENTS
         missing = [name for name in required if name not in specs]
@@ -96,6 +100,7 @@ class CrewAIOrchestrator(Orchestrator):
         self.tool_k = tool_k
         self.web_search = web_search
         self.context_window = context_window
+        self.cache = cache
 
     async def run(self, run_id: str, request: RunRequest, events: EventSink) -> RunResult:
         meter = RunMeter()
@@ -156,19 +161,20 @@ class CrewAIOrchestrator(Orchestrator):
         hierarchical = self.mode == "hierarchical"
         state = _RunState()
         tracker = CallTracker(emit)
+        cache = make_artifact_cache(self.bus, request, self.cache)
         role_to_name = {spec.role: name for name, spec in self.specs.items()}
 
         def observed(client: LLMClient, agent: str, purpose: str | None = None) -> LLMClient:
             async def on_response(response: LLMResponse) -> None:
                 await tracker.record(agent, response, purpose)
 
-            return CallbackClient(MeteredClient(client, meter), on_response)
+            return CallbackClient(metered_client(client, meter, cache), on_response)
 
         async def on_agent_call(role: str | None, response: LLMResponse) -> None:
             await tracker.record(role_to_name.get(role or "", role or "unknown"), response)
 
         adapter = CrewLLMAdapter(
-            MeteredClient(self.llm, meter),
+            metered_client(self.llm, meter, cache),
             loop,
             on_call=on_agent_call,
             context_window=self.context_window,
