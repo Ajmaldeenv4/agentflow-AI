@@ -5,7 +5,12 @@ import pytest
 
 from agentflow.llm.base import LLMResponse, Message
 from agentflow.llm.fake import FakeLLM
-from agentflow.orchestration.crewai_llm import CrewLLMAdapter, to_messages, truncate_at_stop
+from agentflow.orchestration.crewai_llm import (
+    CrewLLMAdapter,
+    strip_echoed_tool_reminder,
+    to_messages,
+    truncate_at_stop,
+)
 
 
 async def test_call_from_a_worker_thread_runs_on_the_loop_and_reports_usage() -> None:
@@ -83,3 +88,16 @@ async def test_adapter_uses_text_react_and_reports_context_window() -> None:
     assert adapter.supports_stop_words() is True
     assert adapter.get_context_window_size() == 16384
     assert adapter.model == "fake-llm"
+
+
+def test_an_echoed_crewai_tool_reminder_is_cut_off() -> None:
+    reply = (
+        'Thought: I now know the final answer\nFinal Answer: {"claims": []}\n\n\n'
+        "You ONLY have access to the following tools, and should NEVER make up tools...\n"
+        "Final Answer: the final answer to the original input question"
+    )
+
+    assert strip_echoed_tool_reminder(reply) == (
+        'Thought: I now know the final answer\nFinal Answer: {"claims": []}'
+    )
+    assert strip_echoed_tool_reminder("plain answer") == "plain answer"

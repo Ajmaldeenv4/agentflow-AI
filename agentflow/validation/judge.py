@@ -11,7 +11,13 @@ from langchain_core.output_parsers import PydanticOutputParser
 from pydantic import BaseModel
 
 from agentflow.agents.loader import AgentSpec
-from agentflow.agents.schemas import Draft, ValidationOutput, VerdictLabel, extract_json_block
+from agentflow.agents.schemas import (
+    FORMAT_EXAMPLES,
+    Draft,
+    ValidationOutput,
+    VerdictLabel,
+    extract_json_block,
+)
 from agentflow.llm.base import LLMClient, LLMError, Message
 from agentflow.memory.models import Evidence
 from agentflow.orchestration.evidence import EvidenceRegistry, clip
@@ -60,14 +66,19 @@ class ClaimJudge:
         for index, claim in enumerate(draft.claims):
             ids = list(dict.fromkeys(i.strip() for i in claim.evidence_ids))
             cited = [evidence_by_id[i] for i in ids if i in evidence_by_id]
+            # Two cases need no LLM call: nothing to check against, or copied example text.
+            reason = None
             if not cited:
-                # Nothing to check against, so no LLM call is needed.
+                reason = "It cites no known evidence ID."
+            elif claim.text.strip() in FORMAT_EXAMPLES:
+                reason = "It is the placeholder text from the format example, not a real claim."
+            if reason is not None:
                 verdicts[index] = ClaimVerdict(
                     index=index,
                     text=claim.text,
                     evidence_ids=ids,
                     verdict="unsupported",
-                    reason="It cites no known evidence ID.",
+                    reason=reason,
                 )
             else:
                 to_check.append((index, claim.text, cited))

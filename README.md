@@ -61,6 +61,16 @@ docker compose exec ollama ollama pull mistral:7b-instruct
 
 Send `"validation": false` with `POST /runs` to skip steps 3–4, for example to measure a baseline.
 
+### Engines and modes
+
+Every engine uses the same agent definitions (`agentflow/agents/*.yaml`), tools, judge and limits, so their results can be compared fairly.
+
+| `engine` / `mode` | How the agents are coordinated |
+|---|---|
+| `crewai` / `sequential` (default) | One CrewAI crew with `Process.sequential`: Researcher → Analyzer (Validator guardrail) → Reporter |
+| `crewai` / `hierarchical` | `Process.hierarchical`: a **Manager** agent (`manager.yaml`) delegates each task to its worker and passes the answer back |
+| `autogen` / `sequential` | An AutoGen AgentChat `SelectorGroupChat` with the four agents. A candidate function only lets the workflow's next agent speak (after `REVISE`, the Analyzer; after `APPROVED`, the Reporter), and the run stops when the Reporter speaks |
+
 Runs execute in the background, one at a time by default (`MAX_CONCURRENT_RUNS`). Every step is stored in SQLite as an event.
 
 ## Checks

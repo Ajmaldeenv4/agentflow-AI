@@ -126,14 +126,30 @@ def test_unknown_run_is_404(memory_bus: MemoryBus) -> None:
 @pytest.mark.parametrize(
     "payload",
     [
+        {"question": "Which battery?"},
         {"question": "Which battery?", "mode": "hierarchical"},
         {"question": "Which battery?", "engine": "autogen"},
     ],
 )
-def test_combinations_from_later_phases_are_rejected(memory_bus: MemoryBus, payload: dict) -> None:
+def test_all_three_engine_combinations_are_accepted(memory_bus: MemoryBus, payload: dict) -> None:
     client, _ = make_client(memory_bus, StubOrchestrator())
 
     response = client.post("/runs", json=payload)
+
+    assert response.status_code == 202
+    body = wait_for_status(client, response.json()["run_id"])
+    assert (body["engine"], body["mode"]) == (
+        payload.get("engine", "crewai"),
+        payload.get("mode", "sequential"),
+    )
+
+
+def test_autogen_has_no_hierarchical_mode(memory_bus: MemoryBus) -> None:
+    client, _ = make_client(memory_bus, StubOrchestrator())
+
+    response = client.post(
+        "/runs", json={"question": "Which battery?", "engine": "autogen", "mode": "hierarchical"}
+    )
 
     assert response.status_code == 422
     assert "not available yet" in response.json()["detail"]
@@ -195,5 +211,7 @@ async def test_unsupported_combination_raises_before_creating_a_run() -> None:
     manager = RunManager(RunStore("sqlite://"), lambda request: StubOrchestrator())
 
     with pytest.raises(UnsupportedRunError):
-        await manager.start(RunRequest(question="Which battery?", engine="autogen"))
+        await manager.start(
+            RunRequest(question="Which battery?", engine="autogen", mode="hierarchical")
+        )
     assert await manager.store.list_runs() == []

@@ -153,3 +153,17 @@ def test_markdown_skips_sources_it_does_not_know() -> None:
 
     assert "- Raw claim. [E9]" in markdown
     assert "## Sources" not in markdown
+
+
+def test_placeholder_findings_are_ignored() -> None:
+    from agentflow.orchestration.common import record_findings
+
+    registry = registry_with_two_sources()
+    raw = (
+        '{"findings": [{"evidence_id": "E1", "claim": "One short factual sentence."},'
+        ' {"evidence_id": "E2", "claim": "NMC is dense."}]}'
+    )
+
+    recorded = record_findings(raw, registry)
+
+    assert [(e.id, e.claim) for e in recorded] == [("E2", "NMC is dense.")]

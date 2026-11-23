@@ -276,3 +276,14 @@ def test_feedback_lists_every_flagged_claim() -> None:
 
     assert 'Claim 2 "X" is unsupported: Not stated.' in text
     assert text.endswith("Reply with the complete corrected JSON object.")
+
+
+async def test_placeholder_text_from_the_format_example_is_unsupported() -> None:
+    judge, fake = judge_with([])
+    draft = Draft(claims=[Claim(text="One-sentence claim.", evidence_ids=["E1"])])
+
+    [verdict] = await judge.judge("Q?", draft, registry())
+
+    assert verdict.verdict == "unsupported"
+    assert "placeholder" in verdict.reason
+    assert fake.calls == []

@@ -1,6 +1,12 @@
 import pytest
 
-from agentflow.agents.schemas import Draft, OutputParseError, ResearchOutput, parse_json_output
+from agentflow.agents.schemas import (
+    Draft,
+    OutputParseError,
+    ResearchOutput,
+    extract_json_block,
+    parse_json_output,
+)
 
 
 def test_plain_json_parses() -> None:
@@ -23,6 +29,19 @@ def test_json_after_a_thought_line_parses() -> None:
     text = 'I checked everything. {"findings": []} '
 
     assert parse_json_output(text, ResearchOutput).findings == []
+
+
+def test_text_with_more_braces_after_the_json_still_parses() -> None:
+    # CrewAI's manager can echo a tool listing (full of braces) after the worker's JSON.
+    text = '{"findings": []}\n\nTool Arguments: {\n  "properties": {"task": {}}\n}'
+
+    assert parse_json_output(text, ResearchOutput).findings == []
+
+
+def test_stray_braces_before_the_json_are_skipped() -> None:
+    text = 'Thought: use {E1} first. {"findings": [{"evidence_id": "E1", "claim": "x"}]}'
+
+    assert extract_json_block(text) == '{"findings": [{"evidence_id": "E1", "claim": "x"}]}'
 
 
 @pytest.mark.parametrize(

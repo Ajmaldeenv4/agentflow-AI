@@ -7,16 +7,27 @@ import pytest
 from agentflow.agents.loader import AGENT_NAMES, DEFAULT_DIR, AgentSpecError, load_agent_specs
 
 
-def test_all_four_agents_load_from_yaml() -> None:
+def test_the_four_agents_and_the_manager_load_from_yaml() -> None:
     specs = load_agent_specs()
 
-    assert list(specs) == list(AGENT_NAMES)
+    assert list(specs) == [*AGENT_NAMES, "manager"]
     assert [spec.role for spec in specs.values()] == [
         "Researcher",
         "Analyzer",
         "Validator",
         "Reporter",
+        "Manager",
     ]
+
+
+def test_manager_prompt_names_the_coworker_and_carries_the_whole_task() -> None:
+    manager = load_agent_specs()["manager"]
+
+    prompt = manager.task_description(coworker="Analyzer", task="TASK TEXT {not a placeholder}")
+
+    assert "Delegate this task to the Analyzer" in prompt
+    assert prompt.rstrip().endswith("TASK TEXT {not a placeholder}")
+    assert manager.task.expected_output.format(coworker="Analyzer").startswith("The Analyzer's")
 
 
 @pytest.mark.parametrize("name", AGENT_NAMES)

@@ -58,6 +58,17 @@ def _text(content: object) -> str:
     return str(content)
 
 
+# CrewAI appends this reminder to some tool results. A model that copies the result back would
+# also copy its template line "Final Answer: the final answer to the original input question",
+# and CrewAI's parser takes the last "Final Answer:" it sees.
+_TOOL_REMINDER = "You ONLY have access to the following tools"
+
+
+def strip_echoed_tool_reminder(text: str) -> str:
+    index = text.find(_TOOL_REMINDER)
+    return text if index == -1 else text[:index].rstrip()
+
+
 def truncate_at_stop(text: str, stop: Sequence[str] | None) -> str:
     if not stop:
         return text
@@ -126,7 +137,7 @@ class CrewLLMAdapter(BaseLLM):
         )
         if self._on_call is not None:
             await self._on_call(getattr(from_agent, "role", None), response)
-        return truncate_at_stop(response.text, stop)
+        return strip_echoed_tool_reminder(truncate_at_stop(response.text, stop))
 
     def supports_function_calling(self) -> bool:
         # Mistral-7B is far more reliable with CrewAI's text ReAct format than native tools.
