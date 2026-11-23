@@ -39,6 +39,11 @@ extend-exclude = ["frontend"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+# Markdown table rows are long, and an en dash marks an empty table cell.
+"eval/run.py" = ["E501", "RUF001"]
+"tests/test_eval_report.py" = ["RUF001"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

@@ -167,3 +167,13 @@ def test_placeholder_findings_are_ignored() -> None:
     recorded = record_findings(raw, registry)
 
     assert [(e.id, e.claim) for e in recorded] == [("E2", "NMC is dense.")]
+
+
+def test_a_finished_runs_evidence_can_be_reloaded() -> None:
+    original = registry_with_two_sources()
+    original.record_sources_as_evidence("researcher")
+
+    reloaded = EvidenceRegistry.from_evidence("run-1", original.evidence)
+
+    assert reloaded.evidence == original.evidence
+    assert reloaded.has_evidence("E2")

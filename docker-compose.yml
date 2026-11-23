@@ -13,14 +13,20 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - ollama
+      ollama:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
   frontend:
     build: ./frontend
     ports:
       - "5173:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
   ollama:
     image: ollama/ollama:0.40.16
@@ -28,6 +34,12 @@ services:
       - ollama_models:/root/.ollama
     ports:
       - "11434:11434"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
     # NVIDIA GPU (needs WSL2 + NVIDIA Container Toolkit on Windows). Uncomment to enable:
     # deploy:
     #   resources:
@@ -36,6 +48,17 @@ services:
     #         - driver: nvidia
     #           count: all
     #           capabilities: [gpu]
+
+  # Downloads the models once (about 4.4 GB); later starts find them in the volume and finish fast.
+  ollama-pull:
+    image: ollama/ollama:0.40.16
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "ollama pull mistral:7b-instruct && ollama pull nomic-embed-text"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
 
 volumes:
   agentflow_data: # ChromaDB store and the SQLite run database

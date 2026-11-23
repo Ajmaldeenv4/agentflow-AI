@@ -11,6 +11,7 @@ from agentflow import __version__
 from agentflow.agents.loader import AgentSpec, load_agent_specs
 from agentflow.api.health import router as health_router
 from agentflow.api.routes.documents import router as documents_router
+from agentflow.api.routes.memory import router as memory_router
 from agentflow.api.routes.runs import router as runs_router
 from agentflow.api.routes.ws import router as ws_router
 from agentflow.config import Settings, get_settings
@@ -128,6 +129,7 @@ def create_app(
     )
     app.include_router(health_router)
     app.include_router(documents_router)
+    app.include_router(memory_router)
     app.include_router(runs_router)
     app.include_router(ws_router)
     return app

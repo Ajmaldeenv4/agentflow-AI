@@ -167,3 +167,15 @@ class _OfflineOllama:
 
     async def aclose(self) -> None:
         type(self).closed = True
+
+
+async def test_clearing_the_artifact_cache_over_the_api(
+    client: TestClient, memory_bus: MemoryBus
+) -> None:
+    await memory_bus.put_artifact("a1", "Which cell?", {"template_hash": "t", "created_at": 1.0})
+
+    first = client.delete("/memory/artifacts")
+    second = client.delete("/memory/artifacts")
+
+    assert (first.status_code, first.json()) == (200, {"deleted": 1})
+    assert second.json() == {"deleted": 0}

@@ -84,8 +84,9 @@ export interface UploadedDocument {
   chunks: number
 }
 
-// Empty means "same origin": Vite (dev) and nginx (Docker) proxy the API paths.
-const BASE: string = import.meta.env.VITE_API_URL ?? ''
+// The API lives under /api on the dashboard's own origin: Vite (dev) and nginx (Docker) strip the
+// prefix and forward to FastAPI. A separate prefix keeps API paths apart from page routes like /runs.
+const BASE: string = import.meta.env.VITE_API_URL ?? '/api'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE}${path}`, init)
@@ -119,7 +120,7 @@ export const api = {
 }
 
 export function runSocketUrl(id: string): string {
-  const base = BASE || window.location.origin
+  const base = BASE.startsWith('http') ? BASE : `${window.location.origin}${BASE}`
   return `${base.replace(/^http/, 'ws')}/ws/runs/${id}`
 }
 
