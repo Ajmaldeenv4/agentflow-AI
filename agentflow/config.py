@@ -14,9 +14,9 @@ class Settings(BaseSettings):
     ollama_model: str = "mistral:7b-instruct"
     embed_model: str = "nomic-embed-text"
 
-    # Validator LLM (Gemini). Model name is re-checked against current docs in Phase 1.
+    # Validator LLM (Gemini). gemini-3.8-flash is the current stable Flash model (checked Nov 2026).
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
 
     # Storage
     chroma_path: str = "./data/chroma"

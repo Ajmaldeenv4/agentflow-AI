@@ -21,7 +21,24 @@ uv run uvicorn agentflow.api.app:app --reload
 cd frontend && npm install && npm run dev
 ```
 
-Check the services at http://localhost:8000/health.
+Check the services at http://localhost:8000/health. The first time, download the embedding model:
+
+```bash
+docker compose exec ollama ollama pull nomic-embed-text
+```
+
+## API so far
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health` | Ollama (and which models are pulled), Gemini key, Chroma status |
+| `POST` | `/documents` | Upload a PDF, Markdown or TXT file (max 20 MB); it is chunked and embedded into ChromaDB |
+| `GET` | `/documents/search?q=...&k=5` | Search the uploaded chunks (handy for checking ingestion) |
+
+```bash
+curl -F "file=@paper.pdf" http://localhost:8000/documents
+curl "http://localhost:8000/documents/search?q=cheap+safe+battery&k=3"
+```
 
 ## Checks
 

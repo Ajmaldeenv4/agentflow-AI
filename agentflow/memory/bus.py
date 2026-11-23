@@ -1,0 +1,145 @@
+"""Shared-memory bus on ChromaDB (spec §4.3).
+
+Embeddings are computed by our own async Embedder and passed to Chroma explicitly, so Chroma
+never calls a model itself and tests can swap in a fake embedder.
+"""
+
+import asyncio
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+import chromadb
+from chromadb.api import ClientAPI
+from chromadb.config import Settings as ChromaSettings
+
+from agentflow.llm.base import Embedder
+from agentflow.memory.ingest import Chunk
+from agentflow.memory.models import Evidence, SearchHit
+
+DOCUMENTS = "documents"
+EVIDENCE = "evidence"
+ARTIFACTS = "artifacts"
+COLLECTIONS = (DOCUMENTS, EVIDENCE, ARTIFACTS)
+
+
+def chroma_settings() -> ChromaSettings:
+    return ChromaSettings(anonymized_telemetry=False)
+
+
+def persistent_client(path: str) -> ClientAPI:
+    return chromadb.PersistentClient(path=path, settings=chroma_settings())
+
+
+class MemoryBus:
+    def __init__(self, client: ClientAPI, embedder: Embedder, *, prefix: str = "") -> None:
+        self.client = client
+        self.embedder = embedder
+        self._collections = {
+            name: client.get_or_create_collection(
+                f"{prefix}{name}",
+                embedding_function=None,
+                configuration={"hnsw": {"space": "cosine"}},
+            )
+            for name in COLLECTIONS
+        }
+
+    # Documents
+
+    async def add_document_chunks(self, chunks: Sequence[Chunk]) -> int:
+        if not chunks:
+            return 0
+        embeddings = await self.embedder.embed([chunk.text for chunk in chunks])
+        await asyncio.to_thread(
+            self._collections[DOCUMENTS].upsert,
+            ids=[chunk.id for chunk in chunks],
+            embeddings=embeddings,
+            documents=[chunk.text for chunk in chunks],
+            metadatas=[chunk.metadata for chunk in chunks],
+        )
+        return len(chunks)
+
+    async def search_documents(self, query: str, k: int = 5) -> list[SearchHit]:
+        if k < 1:
+            raise ValueError("k must be at least 1")
+        [vector] = await self.embedder.embed([query])
+        result = await asyncio.to_thread(
+            self._collections[DOCUMENTS].query,
+            query_embeddings=[vector],
+            n_results=k,
+            include=["documents", "metadatas", "distances"],
+        )
+        return [
+            SearchHit(
+                chunk_id=chunk_id,
+                text=text,
+                source=str(metadata.get("filename", "")),
+                page=_optional_int(metadata.get("page")),
+                score=round(1.0 - distance, 4),
+            )
+            for chunk_id, text, metadata, distance in zip(
+                result["ids"][0],
+                _first(result["documents"]),
+                _first(result["metadatas"]),
+                _first(result["distances"]),
+                strict=True,
+            )
+        ]
+
+    async def document_chunk_count(self) -> int:
+        return await asyncio.to_thread(self._collections[DOCUMENTS].count)
+
+    # Evidence
+
+    async def add_evidence(self, evidence: Evidence) -> None:
+        [vector] = await self.embedder.embed([f"{evidence.claim}\n{evidence.snippet}"])
+        await asyncio.to_thread(
+            self._collections[EVIDENCE].upsert,
+            ids=[evidence.id],
+            embeddings=[vector],
+            documents=[evidence.snippet],
+            metadatas=[
+                {
+                    "run_id": evidence.run_id,
+                    "claim": evidence.claim,
+                    "source": evidence.source,
+                    "agent": evidence.agent,
+                    "created_at": evidence.created_at.isoformat(),
+                }
+            ],
+        )
+
+    async def get_evidence(self, run_id: str) -> list[Evidence]:
+        result = await asyncio.to_thread(
+            self._collections[EVIDENCE].get,
+            where={"run_id": run_id},
+            include=["documents", "metadatas"],
+        )
+        records = [
+            Evidence(
+                id=evidence_id,
+                run_id=str(metadata["run_id"]),
+                claim=str(metadata["claim"]),
+                source=str(metadata["source"]),
+                snippet=snippet,
+                agent=str(metadata["agent"]),
+                created_at=datetime.fromisoformat(str(metadata["created_at"])),
+            )
+            for evidence_id, snippet, metadata in zip(
+                result["ids"], result["documents"] or [], result["metadatas"] or [], strict=True
+            )
+        ]
+        return sorted(records, key=lambda record: record.created_at)
+
+    # Health
+
+    async def heartbeat(self) -> int:
+        return await asyncio.to_thread(self.client.heartbeat)
+
+
+def _first(rows: list[list[Any]] | None) -> list[Any]:
+    return rows[0] if rows else []
+
+
+def _optional_int(value: object) -> int | None:
+    return value if isinstance(value, int) else None

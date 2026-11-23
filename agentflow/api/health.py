@@ -6,6 +6,7 @@ turns the overall status to "degraded" instead of failing the request.
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Annotated, Literal
 
 import httpx
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 
 from agentflow import __version__
 from agentflow.config import Settings
+from agentflow.memory.bus import MemoryBus
 
 ComponentStatus = Literal["ok", "configured", "not_configured", "unreachable", "error"]
 
@@ -56,8 +58,16 @@ async def check_ollama(
             await http.aclose()
 
     pulled = {model.get("name") for model in response.json().get("models", [])}
-    state = "available" if settings.ollama_model in pulled else "not pulled"
-    return ComponentHealth(status="ok", detail=f"model {settings.ollama_model} {state}")
+    states = [
+        f"{name} {'available' if _is_pulled(name, pulled) else 'not pulled'}"
+        for name in (settings.ollama_model, settings.embed_model)
+    ]
+    return ComponentHealth(status="ok", detail="; ".join(states))
+
+
+def _is_pulled(model: str, pulled: set[str | None]) -> bool:
+    # Ollama reports untagged models with an implicit ":latest" tag.
+    return model in pulled or (":" not in model and f"{model}:latest" in pulled)
 
 
 async def check_gemini(settings: Settings) -> ComponentHealth:
@@ -68,12 +78,21 @@ async def check_gemini(settings: Settings) -> ComponentHealth:
     return ComponentHealth(status="configured", detail=f"model {settings.gemini_model}")
 
 
-async def check_chroma(settings: Settings) -> ComponentHealth:
-    return ComponentHealth(status="not_configured", detail="vector store arrives in Phase 1")
+async def check_chroma(settings: Settings, bus: MemoryBus | None = None) -> ComponentHealth:
+    if bus is None:
+        return ComponentHealth(status="not_configured", detail="memory bus not initialised")
+    await bus.heartbeat()
+    chunks = await bus.document_chunk_count()
+    return ComponentHealth(status="ok", detail=f"{chunks} document chunks stored")
 
 
-def get_health_checks() -> dict[str, HealthCheck]:
-    return {"ollama": check_ollama, "gemini": check_gemini, "chroma": check_chroma}
+def get_health_checks(request: Request) -> dict[str, HealthCheck]:
+    bus: MemoryBus | None = getattr(request.app.state, "memory_bus", None)
+    return {
+        "ollama": check_ollama,
+        "gemini": check_gemini,
+        "chroma": partial(check_chroma, bus=bus),
+    }
 
 
 def get_app_settings(request: Request) -> Settings:
