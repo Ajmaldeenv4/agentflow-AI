@@ -13,22 +13,30 @@ class FakeModels:
         self,
         response: types.GenerateContentResponse | None = None,
         error: Exception | None = None,
+        errors_first: list[Exception] | None = None,
     ) -> None:
         self.response = response
         self.error = error
+        self.errors_first = list(errors_first or [])
         self.calls: list[dict[str, Any]] = []
 
     async def generate_content(self, **kwargs: Any) -> types.GenerateContentResponse:
         self.calls.append(kwargs)
+        if self.errors_first:
+            raise self.errors_first.pop(0)
         if self.error is not None:
             raise self.error
         assert self.response is not None
         return self.response
 
 
-def gemini_with(models: FakeModels) -> GeminiClient:
+def gemini_with(models: FakeModels, retry_delays: tuple[float, ...] = (0.0, 0.0)) -> GeminiClient:
     fake_sdk = SimpleNamespace(aio=SimpleNamespace(models=models))
-    return GeminiClient(None, "gemini-3.8-flash", client=fake_sdk)
+    return GeminiClient(None, "gemini-3.8-flash", client=fake_sdk, retry_delays=retry_delays)
+
+
+def api_error(code: int, message: str = "busy") -> errors.APIError:
+    return errors.APIError(code, {"error": {"code": code, "message": message, "status": "X"}})
 
 
 def reply(
@@ -109,6 +117,62 @@ async def test_api_error_becomes_llm_error() -> None:
 
     with pytest.raises(LLMError, match="429: quota exceeded"):
         await gemini_with(models).complete([Message(role="user", content="Hello")])
+
+    assert len(models.calls) == 3  # the first try plus both retries
+
+
+@pytest.mark.parametrize("code", [429, 500, 503, 504])
+async def test_rate_limits_and_overload_are_retried(code: int) -> None:
+    models = FakeModels(reply("ok"), errors_first=[api_error(code), api_error(code)])
+
+    result = await gemini_with(models).complete([Message(role="user", content="Hello")])
+
+    assert result.text == "ok"
+    assert len(models.calls) == 3
+
+
+def quota_error(retry_delay: str) -> errors.APIError:
+    retry_info = {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry_delay}
+    return errors.APIError(
+        429,
+        {"error": {"code": 429, "message": "quota", "status": "X", "details": [retry_info]}},
+    )
+
+
+async def test_a_used_up_daily_quota_fails_at_once() -> None:
+    models = FakeModels(reply("ok"), errors_first=[quota_error("59563s")])
+
+    with pytest.raises(LLMError, match="429: quota"):
+        await gemini_with(models).complete([Message(role="user", content="Hello")])
+
+    assert len(models.calls) == 1
+
+
+async def test_a_short_server_retry_delay_is_honoured(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("agentflow.llm.gemini.asyncio.sleep", fake_sleep)
+    models = FakeModels(reply("ok"), errors_first=[quota_error("7s")])
+
+    result = await gemini_with(models, retry_delays=(2.0,)).complete(
+        [Message(role="user", content="Hello")]
+    )
+
+    assert result.text == "ok"
+    assert waits == [7.0]
+
+
+@pytest.mark.parametrize("code", [400, 403, 404])
+async def test_client_errors_are_not_retried(code: int) -> None:
+    models = FakeModels(reply("ok"), errors_first=[api_error(code, "bad key")])
+
+    with pytest.raises(LLMError, match=f"{code}: bad key"):
+        await gemini_with(models).complete([Message(role="user", content="Hello")])
+
+    assert len(models.calls) == 1
 
 
 @pytest.mark.parametrize("key", [None, ""])

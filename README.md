@@ -23,6 +23,12 @@ cp .env.example .env          # optional: add GEMINI_API_KEY to judge claims wit
 docker compose up --build
 ```
 
+With an NVIDIA GPU, run Ollama on it instead (much faster; on Windows this goes through Docker Desktop's WSL2 backend):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+```
+
 Open **http://localhost:5173**, upload a few PDF, Markdown or text files, and ask a question. The API (with interactive docs at `/docs`) runs on http://localhost:8000.
 
 ## Architecture
@@ -108,7 +114,7 @@ Set these in `.env` (see `.env.example`):
 | Variable | Default | What it does |
 |---|---|---|
 | `GEMINI_API_KEY` | – | Judge claims with Gemini. Without it, Mistral judges, and each run records which |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model for the judge |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model for the judge. Rate limits and overload (429/5xx) are retried with backoff; if a model stays overloaded, pick another one here |
 | `OLLAMA_MODEL` / `EMBED_MODEL` | `mistral:7b-instruct` / `nomic-embed-text` | Local models |
 | `OLLAMA_NUM_CTX` | `8192` | Context window passed to Ollama (its default is too small for agent prompts) |
 | `MAX_CORRECTIONS` | `2` | Validation retries before unsupported claims are removed |

@@ -1,0 +1,13 @@
+# Runs Ollama on an NVIDIA GPU. On Windows this works through Docker Desktop's WSL2 backend
+# with a current NVIDIA driver; on Linux it needs the NVIDIA Container Toolkit.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

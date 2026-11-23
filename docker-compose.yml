@@ -40,14 +40,8 @@ services:
       timeout: 5s
       retries: 30
     restart: unless-stopped
-    # NVIDIA GPU (needs WSL2 + NVIDIA Container Toolkit on Windows). Uncomment to enable:
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
+    # For an NVIDIA GPU, add docker-compose.gpu.yml:
+    #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
 
   # Downloads the models once (about 4.4 GB); later starts find them in the volume and finish fast.
   ollama-pull:

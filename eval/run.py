@@ -80,8 +80,11 @@ class Api:
         run_id = response.json()["run_id"]
         deadline = time.monotonic() + self.timeout_s
         while time.monotonic() < deadline:
-            run = (await self.http.get(f"/runs/{run_id}")).json()
-            if run["status"] in ("succeeded", "failed"):
+            try:
+                run = (await self.http.get(f"/runs/{run_id}")).json()
+            except httpx.TransportError:
+                run = None  # a dropped status read says nothing about the run; ask again
+            if run and run["status"] in ("succeeded", "failed"):
                 return run
             await asyncio.sleep(5)
         raise TimeoutError(f"Run {run_id} did not finish within {self.timeout_s:.0f}s")
