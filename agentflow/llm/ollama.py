@@ -17,12 +17,15 @@ class OllamaClient:
         embed_model: str,
         *,
         timeout: float = 120.0,
+        num_ctx: int | None = None,
         http: httpx.AsyncClient | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.embed_model = embed_model
         self.timeout = timeout
+        # Ollama's default context is small and it truncates longer prompts silently.
+        self.num_ctx = num_ctx
         self._owns_http = http is None
         self._http = http or httpx.AsyncClient(timeout=timeout)
 
@@ -32,6 +35,7 @@ class OllamaClient:
         *,
         json_mode: bool = False,
         temperature: float | None = None,
+        stop: Sequence[str] | None = None,
     ) -> LLMResponse:
         payload: dict[str, Any] = {
             "model": self.model,
@@ -40,8 +44,15 @@ class OllamaClient:
         }
         if json_mode:
             payload["format"] = "json"
+        options: dict[str, Any] = {}
         if temperature is not None:
-            payload["options"] = {"temperature": temperature}
+            options["temperature"] = temperature
+        if stop:
+            options["stop"] = list(stop)
+        if self.num_ctx:
+            options["num_ctx"] = self.num_ctx
+        if options:
+            payload["options"] = options
 
         started = time.perf_counter()
         data = await self._post("/api/chat", payload)

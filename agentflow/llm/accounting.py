@@ -60,7 +60,10 @@ class MeteredClient:
         *,
         json_mode: bool = False,
         temperature: float | None = None,
+        stop: Sequence[str] | None = None,
     ) -> LLMResponse:
-        response = await self.inner.complete(messages, json_mode=json_mode, temperature=temperature)
+        response = await self.inner.complete(
+            messages, json_mode=json_mode, temperature=temperature, stop=stop
+        )
         self.meter.record(response)
         return response

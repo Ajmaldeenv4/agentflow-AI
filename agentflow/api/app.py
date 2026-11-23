@@ -7,36 +7,82 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agentflow import __version__
+from agentflow.agents.loader import load_agent_specs
 from agentflow.api.health import router as health_router
 from agentflow.api.routes.documents import router as documents_router
+from agentflow.api.routes.runs import router as runs_router
 from agentflow.config import Settings, get_settings
 from agentflow.llm.ollama import OllamaClient
 from agentflow.memory.bus import MemoryBus, persistent_client
+from agentflow.orchestration.base import Orchestrator, RunRequest
+from agentflow.orchestration.crewai_engine import CrewAIOrchestrator
+from agentflow.orchestration.runner import RunManager
+from agentflow.storage.run_store import RunStore
+from agentflow.tools.web_search import web_search
 
 
-def create_app(settings: Settings | None = None, *, memory_bus: MemoryBus | None = None) -> FastAPI:
-    """Build the app. Pass `memory_bus` to inject one (tests); otherwise it's created at startup."""
+def create_app(
+    settings: Settings | None = None,
+    *,
+    memory_bus: MemoryBus | None = None,
+    run_manager: RunManager | None = None,
+) -> FastAPI:
+    """Build the app. Tests inject `memory_bus` or `run_manager`; otherwise startup builds them."""
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        owned_embedder: OllamaClient | None = None
+        ollama: OllamaClient | None = None
+        store: RunStore | None = None
+        owned_manager: RunManager | None = None
+
+        def get_ollama() -> OllamaClient:
+            nonlocal ollama
+            if ollama is None:
+                ollama = OllamaClient(
+                    settings.ollama_base_url,
+                    settings.ollama_model,
+                    settings.embed_model,
+                    timeout=settings.ollama_timeout_s,
+                    num_ctx=settings.ollama_num_ctx,
+                )
+            return ollama
+
         if app.state.memory_bus is None:
-            owned_embedder = OllamaClient(
-                settings.ollama_base_url, settings.ollama_model, settings.embed_model
-            )
-            app.state.memory_bus = MemoryBus(
-                persistent_client(settings.chroma_path), owned_embedder
-            )
+            app.state.memory_bus = MemoryBus(persistent_client(settings.chroma_path), get_ollama())
+        if app.state.run_manager is None:
+            store = RunStore(settings.database_url)
+            specs = load_agent_specs()
+            bus: MemoryBus = app.state.memory_bus
+            llm = get_ollama()
+
+            def build(request: RunRequest) -> Orchestrator:
+                return CrewAIOrchestrator(
+                    llm,
+                    bus,
+                    specs,
+                    mode=request.mode,
+                    retrieval_k=settings.retrieval_k,
+                    web_search=web_search if settings.web_search_enabled else None,
+                    context_window=settings.ollama_num_ctx,
+                )
+
+            owned_manager = RunManager(store, build, max_concurrent=settings.max_concurrent_runs)
+            app.state.run_manager = owned_manager
         try:
             yield
         finally:
-            if owned_embedder is not None:
-                await owned_embedder.aclose()
+            if owned_manager is not None:
+                await owned_manager.shutdown()
+            if store is not None:
+                store.close()
+            if ollama is not None:
+                await ollama.aclose()
 
     app = FastAPI(title="AgentFlow AI", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.memory_bus = memory_bus
+    app.state.run_manager = run_manager
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -45,6 +91,7 @@ def create_app(settings: Settings | None = None, *, memory_bus: MemoryBus | None
     )
     app.include_router(health_router)
     app.include_router(documents_router)
+    app.include_router(runs_router)
     return app
 
 

@@ -34,11 +34,32 @@ docker compose exec ollama ollama pull nomic-embed-text
 | `GET` | `/health` | Ollama (and which models are pulled), Gemini key, Chroma status |
 | `POST` | `/documents` | Upload a PDF, Markdown or TXT file (max 20 MB); it is chunked and embedded into ChromaDB |
 | `GET` | `/documents/search?q=...&k=5` | Search the uploaded chunks (handy for checking ingestion) |
+| `POST` | `/runs` | Start a run: `{"question": "...", "engine": "crewai", "mode": "sequential"}`; returns `run_id` |
+| `GET` | `/runs/{id}` | Status, metrics, evidence and the final report (JSON + Markdown) |
+| `GET` | `/runs` | Recent runs, newest first |
 
 ```bash
 curl -F "file=@paper.pdf" http://localhost:8000/documents
 curl "http://localhost:8000/documents/search?q=cheap+safe+battery&k=3"
+curl -X POST http://localhost:8000/runs -H "Content-Type: application/json" \
+  -d '{"question": "Which battery chemistry suits a budget e-scooter?"}'
 ```
+
+The first time, download the chat model too (about 4 GB):
+
+```bash
+docker compose exec ollama ollama pull mistral:7b-instruct
+```
+
+## How a run works
+
+1. The question is used to retrieve the most relevant chunks. Each one gets an evidence ID (`E1`, `E2`, ...).
+2. **Researcher** (CrewAI agent, Mistral-7B) writes one finding per useful source. It can call `search_documents` (and `web_search`, if enabled) for more.
+3. **Analyzer** drafts claims, each citing evidence IDs.
+4. **Validator** checks each claim against the evidence it cites.
+5. **Reporter** writes the final report. Any claim left without a valid citation is moved to "Removed claims".
+
+Runs execute in the background, one at a time by default (`MAX_CONCURRENT_RUNS`). Every step is stored in SQLite as an event.
 
 ## Checks
 

@@ -23,6 +23,7 @@ class GeminiClient:
         *,
         json_mode: bool = False,
         temperature: float | None = None,
+        stop: Sequence[str] | None = None,
     ) -> LLMResponse:
         system = "\n\n".join(m.content for m in messages if m.role == "system") or None
         contents = [
@@ -37,6 +38,7 @@ class GeminiClient:
             system_instruction=system,
             temperature=temperature,
             response_mime_type="application/json" if json_mode else None,
+            stop_sequences=list(stop) if stop else None,
         )
 
         started = time.perf_counter()
