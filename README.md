@@ -4,11 +4,28 @@ A multi-agent research and reasoning framework: four agents (Researcher, Analyze
 
 > Work in progress. See [agentflow-ai.md](agentflow-ai.md) for the full build spec.
 
-## Quick start (development)
+## Quick start
+
+With Docker (API on :8000, dashboard on :5173, Ollama on :11434):
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Local development:
 
 ```bash
 uv sync
 uv run uvicorn agentflow.api.app:app --reload
+cd frontend && npm install && npm run dev
 ```
 
-Then open http://localhost:8000/health.
+Check the services at http://localhost:8000/health.
+
+## Checks
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run pytest
+cd frontend && npm run lint && npm run build && npm test -- --run
+```
