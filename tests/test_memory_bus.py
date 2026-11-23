@@ -1,11 +1,12 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from agentflow.llm.base import Embedder
 from agentflow.llm.fake import FakeEmbedder
-from agentflow.memory.bus import MemoryBus
+from agentflow.memory.bus import MemoryBus, ephemeral_client, persistent_client
 from agentflow.memory.ingest import Chunk, chunk_document
 from agentflow.memory.models import Evidence
 
@@ -92,6 +93,25 @@ async def test_buses_with_different_prefixes_are_isolated(
 
     assert await first.document_chunk_count() == 1
     assert await second.document_chunk_count() == 0
+
+
+@pytest.mark.parametrize("kind", ["in-memory", "on-disk"])
+async def test_collections_stay_searchable_while_others_are_in_use(
+    kind: str, embedder: FakeEmbedder, tmp_path: Path
+) -> None:
+    """Chroma's default index cache is tiny on Windows: an evicted index finds nothing again."""
+    client = ephemeral_client() if kind == "in-memory" else persistent_client(str(tmp_path))
+    try:
+        buses = [MemoryBus(client, embedder, prefix=f"bus{i:02}-") for i in range(40)]
+        for bus in buses:
+            await ingest(bus, "lfp.txt", "Lithium iron phosphate cells are cheap.")
+
+        # The first search loads each index; the second finds out which ones were evicted since.
+        for _ in range(2):
+            found = [len(await bus.search_documents("cheap cells", k=1)) for bus in buses]
+            assert found == [1] * len(buses)
+    finally:
+        client.close()
 
 
 async def test_heartbeat_reports_a_timestamp(memory_bus: MemoryBus) -> None:

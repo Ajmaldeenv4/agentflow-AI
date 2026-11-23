@@ -9,9 +9,11 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-import chromadb
-from chromadb.api import ClientAPI
+from chromadb.api import ClientAPI, ServerAPI
+from chromadb.api.client import Client
+from chromadb.api.rust import RustBindingsAPI
 from chromadb.config import Settings as ChromaSettings
+from chromadb.config import System
 
 from agentflow.llm.base import Embedder
 from agentflow.memory.ingest import Chunk
@@ -22,13 +24,33 @@ EVIDENCE = "evidence"
 ARTIFACTS = "artifacts"
 COLLECTIONS = (DOCUMENTS, EVIDENCE, ARTIFACTS)
 
-
-def chroma_settings() -> ChromaSettings:
-    return ChromaSettings(anonymized_telemetry=False)
+MIN_INDEX_CACHE = 4096  # HNSW indexes Chroma keeps open; see _open
 
 
 def persistent_client(path: str) -> ClientAPI:
-    return chromadb.PersistentClient(path=path, settings=chroma_settings())
+    """Data on disk. Open each path once per process."""
+    return _open(is_persistent=True, persist_directory=path)
+
+
+def ephemeral_client() -> ClientAPI:
+    """A new, empty in-memory store (for tests)."""
+    return _open(is_persistent=False)
+
+
+def _open(**settings: Any) -> ClientAPI:
+    """Like chromadb.PersistentClient/EphemeralClient, but with a larger index cache.
+
+    Chroma sizes its in-process cache of HNSW indexes from the process's open-file limit: 102 on
+    Windows. The cache evicts well before it is full (3 collections were enough in 3% of trials),
+    and an evicted index that was never written to disk is lost: searches return nothing or raise
+    "Nothing found on disk", while the collection's count() stays right.
+    """
+    system = System(ChromaSettings(anonymized_telemetry=False, **settings))
+    api = system.instance(ServerAPI)
+    if isinstance(api, RustBindingsAPI):
+        api.hnsw_cache_size = max(api.hnsw_cache_size, MIN_INDEX_CACHE)  # read by start()
+    system.start()
+    return Client.from_system(system)
 
 
 class MemoryBus:

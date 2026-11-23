@@ -1,15 +1,14 @@
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from io import BytesIO
 
-import chromadb
 import pytest
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from agentflow.llm.base import Embedder
 from agentflow.llm.fake import FakeEmbedder
-from agentflow.memory.bus import MemoryBus, chroma_settings
+from agentflow.memory.bus import MemoryBus, ephemeral_client
 
 MakeBus = Callable[[Embedder], MemoryBus]
 
@@ -20,17 +19,18 @@ def embedder() -> FakeEmbedder:
 
 
 @pytest.fixture
-def make_bus() -> MakeBus:
+def make_bus() -> Iterator[MakeBus]:
     """Build in-memory buses that never see each other's data.
 
-    EphemeralClient instances share one in-process store, so every bus gets a unique prefix.
+    Each test gets its own store, and each bus in it a unique prefix.
     """
-    client = chromadb.EphemeralClient(settings=chroma_settings())
+    client = ephemeral_client()
 
     def factory(embedder: Embedder) -> MemoryBus:
         return MemoryBus(client, embedder, prefix=f"t{uuid.uuid4().hex[:12]}-")
 
-    return factory
+    yield factory
+    client.close()
 
 
 @pytest.fixture
