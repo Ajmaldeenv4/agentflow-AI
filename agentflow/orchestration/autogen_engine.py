@@ -43,6 +43,7 @@ from agentflow.orchestration.common import (
     store_evidence,
 )
 from agentflow.orchestration.evidence import EvidenceRegistry, format_sources
+from agentflow.tools.web_search import limited, short_query
 from agentflow.validation.judge import ClaimJudge
 from agentflow.validation.loop import ValidationLoop
 from agentflow.validation.parsers import DraftParser
@@ -327,9 +328,10 @@ class AutoGenOrchestrator(Orchestrator):
             )
         }
         if self.web_search is not None:
-            web = self.web_search
+            web = limited(self.web_search)
 
             async def web_search(query: str) -> str:
+                query = short_query(query)
                 return await search(query, await web(query), "web_search")
 
             tools["web_search"] = (

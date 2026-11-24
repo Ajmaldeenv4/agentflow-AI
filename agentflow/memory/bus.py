@@ -24,6 +24,7 @@ EVIDENCE = "evidence"
 ARTIFACTS = "artifacts"
 COLLECTIONS = (DOCUMENTS, EVIDENCE, ARTIFACTS)
 
+EMBED_BATCH = 64  # texts per embedding request, so agents get a turn during a large upload
 MIN_INDEX_CACHE = 4096  # HNSW indexes Chroma keeps open; see _open
 
 
@@ -71,7 +72,10 @@ class MemoryBus:
     async def add_document_chunks(self, chunks: Sequence[Chunk]) -> int:
         if not chunks:
             return 0
-        embeddings = await self.embedder.embed([chunk.text for chunk in chunks])
+        embeddings: list[list[float]] = []
+        for start in range(0, len(chunks), EMBED_BATCH):
+            batch = chunks[start : start + EMBED_BATCH]
+            embeddings += await self.embedder.embed([chunk.text for chunk in batch])
         await asyncio.to_thread(
             self._collections[DOCUMENTS].upsert,
             ids=[chunk.id for chunk in chunks],

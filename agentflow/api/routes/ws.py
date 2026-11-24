@@ -4,6 +4,9 @@ The socket subscribes before it replays, and skips live events whose sequence nu
 replayed, so a watcher never misses or duplicates an event, even one that arrives mid-replay.
 """
 
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -47,13 +50,36 @@ async def stream_run(websocket: WebSocket, run_id: str) -> None:
                         await websocket.send_json(_json(event))
                 await websocket.close()
                 return
-            while True:
-                event = await live.get()
-                if event.seq is not None and event.seq <= last_seq:
-                    continue
-                await websocket.send_json(_json(event))
-                if event.type == EventType.RUN_FINISHED:
-                    break
-        await websocket.close()
+            async with aclosing(_until_gone(websocket, live)) as events:
+                async for event in events:
+                    if event.seq is not None and event.seq <= last_seq:
+                        continue
+                    await websocket.send_json(_json(event))
+                    if event.type == EventType.RUN_FINISHED:
+                        await websocket.close()
+                        return
     except WebSocketDisconnect:
         return
+
+
+async def _until_gone(websocket: WebSocket, live: asyncio.Queue[Event]) -> AsyncGenerator[Event]:
+    """Live events until the browser leaves. Waiting on the queue alone would never notice that,
+    and the subscription would stay for as long as the run stays quiet."""
+    gone = asyncio.create_task(_wait_for_disconnect(websocket))
+    waiting: asyncio.Task[Event] | None = None
+    try:
+        while True:
+            waiting = asyncio.create_task(live.get())
+            await asyncio.wait({waiting, gone}, return_when=asyncio.FIRST_COMPLETED)
+            if gone.done():
+                return
+            yield waiting.result()
+    finally:
+        gone.cancel()
+        if waiting is not None:
+            waiting.cancel()
+
+
+async def _wait_for_disconnect(websocket: WebSocket) -> None:
+    while (await websocket.receive())["type"] != "websocket.disconnect":
+        pass  # clients have nothing to say on this socket

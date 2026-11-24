@@ -11,7 +11,7 @@ services:
     volumes:
       - agentflow_data:/data
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000" # there is no login, so this machine only
     depends_on:
       ollama:
         condition: service_healthy
@@ -22,7 +22,7 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       api:
         condition: service_healthy
@@ -33,7 +33,7 @@ services:
     volumes:
       - ollama_models:/root/.ollama
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434" # for local development and the evaluation; safe to remove
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 10s

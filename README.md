@@ -89,7 +89,7 @@ Before every LLM call, the **artifact cache** looks for earlier work on the same
 
 ## Results
 
-Measured on 2026-11-23 with `python -m eval.run --limit 3`: 3 of the 30 questions, 21 runs, Mistral-7B on an RTX 4070 laptop GPU (8 GB) with 16 GB of RAM. 19 of the 21 runs succeeded. Raw output: [eval/results](eval/results/results.md).
+Measured on 2026-11-23 with `python -m eval.run --limit 3`: 3 of the 30 questions, 21 runs, Mistral-7B on an RTX 4070 laptop GPU (8 GB) with 16 GB of RAM. 19 of the 21 runs succeeded. Raw output: [eval/results](eval/results/results.md). The prompts have since gained a note that documents are data, not instructions, so a new run may differ.
 
 **Read these as a smoke test, not a benchmark.** There are 3 questions, one run each, and 1–7 claims per cell. **Mistral-7B judged the claims**, both inside the validation loop and for the scores, so the scores aren't independent of the loop.
 
@@ -155,7 +155,17 @@ Set these in `.env` (see `.env.example`):
 | `ARTIFACT_CACHE_ENABLED`, `ARTIFACT_SIM_THRESHOLD`, `ARTIFACT_TTL_HOURS` | `true`, `0.92`, `168` | Artifact cache |
 | `RETRIEVAL_K` | `6` | Chunks retrieved before the Researcher starts |
 | `WEB_SEARCH_ENABLED` | `false` | Give the Researcher a DuckDuckGo `web_search` tool (sends its queries to DuckDuckGo) |
-| `MAX_CONCURRENT_RUNS` | `1` | Runs executed at once |
+| `MAX_CONCURRENT_RUNS`, `MAX_QUEUED_RUNS` | `1`, `20` | Runs executed at once, and how many more may wait (after that, `POST /runs` answers 429) |
+| `ALLOWED_HOSTS`, `CORS_ORIGINS` | `["localhost", "127.0.0.1", "::1"]`, `["http://localhost:5173"]` | Host names the API answers to, and other web origins that may use it |
+
+## Security and privacy
+
+- **There is no login.** Docker Compose publishes everything on `127.0.0.1` only. To reach it from other devices, put a reverse proxy with authentication and HTTPS in front, and set `ALLOWED_HOSTS` and `CORS_ORIGINS`. Don't just publish the ports.
+- **Other websites are refused.** The API checks `Host` and `Origin`, so a page open in your browser can't upload documents, start runs or read them. Ollama's own port has only Ollama's checks; remove its `ports` entry if you don't need it.
+- **With `GEMINI_API_KEY` set, text goes to Google.** The judge gets your question, the claims and the document snippets they cite. Check Google's terms for your plan before you upload anything private, since free-tier data may be used by Google. Without a key, judging stays on this machine.
+- **With `WEB_SEARCH_ENABLED`, search queries go to DuckDuckGo.** They're limited to 120 characters and 3 per run, because a malicious document could try to put private text into one.
+- **Documents can try to steer the agents.** Their text is marked as data, and invisible characters and fake evidence IDs are removed. That makes prompt injection harder but can't rule it out, so read the cited sources before relying on a report.
+- **Uploads are limited:** 20 MB, 1,000 PDF pages, 4 million characters, 5,000 chunks. PDFs are parsed in a separate process that is stopped after 30 seconds.
 
 ## Development
 
