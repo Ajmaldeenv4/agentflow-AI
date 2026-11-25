@@ -44,6 +44,7 @@ from agentflow.orchestration.common import (
 from agentflow.orchestration.crewai_llm import CrewLLMAdapter, run_on_loop
 from agentflow.orchestration.crewai_tools import SearchDocumentsTool, WebSearchTool
 from agentflow.orchestration.evidence import EvidenceRegistry, format_sources
+from agentflow.tools.web_search import limited, short_query
 from agentflow.validation.judge import ClaimJudge
 from agentflow.validation.loop import ValidationLoop
 from agentflow.validation.parsers import DraftParser
@@ -212,10 +213,10 @@ class CrewAIOrchestrator(Orchestrator):
 
         tools: list[Any] = [SearchDocumentsTool(search_documents, loop)]
         if self.web_search is not None:
-            web = self.web_search
+            web = limited(self.web_search)
 
             async def web_search(query: str) -> str:
-                return await search(query, web, "web_search")
+                return await search(short_query(query), web, "web_search")
 
             tools.append(WebSearchTool(web_search, loop))
 

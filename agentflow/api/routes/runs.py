@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from agentflow.api.deps import get_run_manager
 from agentflow.events import Event
 from agentflow.orchestration.base import RunRequest
-from agentflow.orchestration.runner import RunManager, UnsupportedRunError
+from agentflow.orchestration.runner import QueueFullError, RunManager, UnsupportedRunError
 from agentflow.storage.run_store import RunDetail, RunSummary
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -27,6 +27,8 @@ async def create_run(
         run_id = await manager.start(request)
     except UnsupportedRunError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    except QueueFullError as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc)) from exc
     return RunCreated(run_id=run_id)
 
 

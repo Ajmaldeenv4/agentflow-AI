@@ -13,6 +13,12 @@ from agentflow.memory.bus import MemoryBus, ephemeral_client
 MakeBus = Callable[[Embedder], MemoryBus]
 
 
+@pytest.fixture(autouse=True)
+def _allow_test_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """TestClient calls itself "testserver"."""
+    monkeypatch.setenv("ALLOWED_HOSTS", '["localhost", "127.0.0.1", "::1", "testserver"]')
+
+
 @pytest.fixture
 def embedder() -> FakeEmbedder:
     return FakeEmbedder()

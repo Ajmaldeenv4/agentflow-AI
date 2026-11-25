@@ -3,6 +3,7 @@
 Gemini is the judge when GEMINI_API_KEY is set; otherwise Mistral judges and the run records it.
 """
 
+import json
 import logging
 from collections.abc import Sequence
 
@@ -20,7 +21,7 @@ from agentflow.agents.schemas import (
 )
 from agentflow.llm.base import LLMClient, LLMError, Message
 from agentflow.memory.models import Evidence
-from agentflow.orchestration.evidence import EvidenceRegistry, clip
+from agentflow.orchestration.evidence import LABEL_CHARS, EvidenceRegistry, quote
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +44,14 @@ def format_claims(claims: Sequence[tuple[int, str, list[Evidence]]]) -> str:
     blocks = []
     for index, text, evidence in claims:
         cited = "\n".join(
-            f'  [{e.id}] {e.source}: "{clip(e.snippet, JUDGE_SNIPPET_CHARS)}"' for e in evidence
+            # json.dumps escapes quotes, so a snippet can't close its own quotation.
+            f"  [{e.id}] {quote(e.source, LABEL_CHARS)}: "
+            f"{json.dumps(quote(e.snippet, JUDGE_SNIPPET_CHARS), ensure_ascii=False)}"
+            for e in evidence
         )
-        blocks.append(f"Claim {index}: {text}\nCited evidence:\n{cited}")
+        # On one line: a line break would let a claim start a fake "Claim 2:" of its own.
+        claim = " ".join(text.split())
+        blocks.append(f"Claim {index}: {claim}\nCited evidence:\n{cited}")
     return "\n\n".join(blocks)
 
 

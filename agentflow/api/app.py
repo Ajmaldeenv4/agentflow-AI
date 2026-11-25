@@ -1,5 +1,6 @@
 """FastAPI application factory. Run with `uvicorn agentflow.api.app:app`."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -9,7 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from agentflow import __version__
 from agentflow.agents.loader import AgentSpec, load_agent_specs
+from agentflow.api.guard import RequestGuard
 from agentflow.api.health import router as health_router
+from agentflow.api.routes.documents import MAX_CONCURRENT_UPLOADS, MAX_UPLOAD_BYTES
 from agentflow.api.routes.documents import router as documents_router
 from agentflow.api.routes.memory import router as memory_router
 from agentflow.api.routes.runs import router as runs_router
@@ -105,7 +108,12 @@ def create_app(
                     request, settings, llm=llm, bus=bus, specs=specs, judge=(judge_llm, judge_name)
                 )
 
-            owned_manager = RunManager(store, build, max_concurrent=settings.max_concurrent_runs)
+            owned_manager = RunManager(
+                store,
+                build,
+                max_concurrent=settings.max_concurrent_runs,
+                max_queued=settings.max_queued_runs,
+            )
             app.state.run_manager = owned_manager
         try:
             yield
@@ -121,11 +129,18 @@ def create_app(
     app.state.settings = settings
     app.state.memory_bus = memory_bus
     app.state.run_manager = run_manager
+    app.state.upload_slots = asyncio.Semaphore(MAX_CONCURRENT_UPLOADS)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
+    )
+    app.add_middleware(  # added last, so it runs first
+        RequestGuard,
+        allowed_hosts=settings.allowed_hosts,
+        allowed_origins=settings.cors_origins,
+        max_body_bytes=MAX_UPLOAD_BYTES + 1024 * 1024,  # room for the multipart wrapper
     )
     app.include_router(health_router)
     app.include_router(documents_router)

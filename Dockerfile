@@ -29,4 +29,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
 
-CMD ["uvicorn", "agentflow.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "agentflow.api.app:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--limit-concurrency", "100", "--ws-max-size", "65536"]

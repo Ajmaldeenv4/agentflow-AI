@@ -23,6 +23,10 @@ class UnsupportedRunError(ValueError):
     """The requested engine/mode combination isn't available."""
 
 
+class QueueFullError(RuntimeError):
+    """Too many runs are already running or waiting."""
+
+
 class RunManager:
     def __init__(
         self,
@@ -30,8 +34,11 @@ class RunManager:
         factory: OrchestratorFactory,
         *,
         max_concurrent: int = 1,
+        max_queued: int = 20,
         supported: frozenset[tuple[str, str]] = SUPPORTED_COMBINATIONS,
     ) -> None:
+        self._max_active = max_concurrent + max_queued
+        self._starting = 0
         self.store = store
         self.events = EventBus(store.add_event)
         self._factory = factory
@@ -46,10 +53,18 @@ class RunManager:
                 f"engine={request.engine} with mode={request.mode} is not available yet. "
                 f"Available: {available}"
             )
+        if len(self._tasks) + self._starting >= self._max_active:
+            raise QueueFullError(
+                f"{self._max_active} runs are already running or queued. Try again later."
+            )
         run_id = uuid.uuid4().hex
-        await self.store.create(run_id, request)
-        task = asyncio.create_task(self._execute(run_id, request), name=f"run-{run_id}")
-        self._tasks[run_id] = task
+        self._starting += 1  # holds the place while the run is being stored
+        try:
+            await self.store.create(run_id, request)
+            task = asyncio.create_task(self._execute(run_id, request), name=f"run-{run_id}")
+            self._tasks[run_id] = task
+        finally:
+            self._starting -= 1
         task.add_done_callback(lambda _: self._tasks.pop(run_id, None))
         return run_id
 

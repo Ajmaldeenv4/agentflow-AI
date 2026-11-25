@@ -35,11 +35,13 @@ class Settings(BaseSettings):
     # Runs
     retrieval_k: int = Field(default=6, ge=1, le=20)
     max_concurrent_runs: int = Field(default=1, ge=1)
+    max_queued_runs: int = Field(default=20, ge=0)
 
     # Tools
     web_search_enabled: bool = False
 
-    # API
+    # API. There is no login: only these host names are served (see api/guard.py).
+    allowed_hosts: list[str] = ["localhost", "127.0.0.1", "::1"]
     cors_origins: list[str] = ["http://localhost:5173"]
 
 
