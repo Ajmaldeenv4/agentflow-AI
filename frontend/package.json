@@ -11,7 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@xyflow/react": "^13.0.2",
+    "@xyflow/react": "^13.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.2"
