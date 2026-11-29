@@ -18,6 +18,11 @@ services:
       ollama-pull:
         condition: service_completed_successfully
     restart: unless-stopped
+    # Runs as an unprivileged user and needs no Linux capabilities.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: 4g
 
   frontend:
     build: ./frontend
@@ -27,6 +32,12 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    # nginx starts as root to switch to its worker user, and needs nothing more.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 100
+    mem_limit: 256m
 
   ollama:
     image: ollama/ollama:0.40.16
@@ -40,6 +51,7 @@ services:
       timeout: 5s
       retries: 30
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
     # For an NVIDIA GPU, add docker-compose.gpu.yml:
     #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
 

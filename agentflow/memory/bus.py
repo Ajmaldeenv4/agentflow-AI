@@ -121,11 +121,13 @@ class MemoryBus:
         [vector] = await self.embedder.embed([f"{evidence.claim}\n{evidence.snippet}"])
         await asyncio.to_thread(
             self._collections[EVIDENCE].upsert,
-            ids=[evidence.id],
+            # Every run numbers its evidence from E1, so the run is part of the stored ID.
+            ids=[f"{evidence.run_id}:{evidence.id}"],
             embeddings=[vector],
             documents=[evidence.snippet],
             metadatas=[
                 {
+                    "evidence_id": evidence.id,
                     "run_id": evidence.run_id,
                     "claim": evidence.claim,
                     "source": evidence.source,
@@ -143,7 +145,8 @@ class MemoryBus:
         )
         records = [
             Evidence(
-                id=evidence_id,
+                # Records stored before the run was part of the ID used the evidence ID alone.
+                id=str(metadata.get("evidence_id", stored_id)),
                 run_id=str(metadata["run_id"]),
                 claim=str(metadata["claim"]),
                 source=str(metadata["source"]),
@@ -151,7 +154,7 @@ class MemoryBus:
                 agent=str(metadata["agent"]),
                 created_at=datetime.fromisoformat(str(metadata["created_at"])),
             )
-            for evidence_id, snippet, metadata in zip(
+            for stored_id, snippet, metadata in zip(
                 result["ids"], result["documents"] or [], result["metadatas"] or [], strict=True
             )
         ]

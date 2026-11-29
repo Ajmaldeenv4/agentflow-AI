@@ -165,6 +165,7 @@ Set these in `.env` (see `.env.example`):
 - **With `GEMINI_API_KEY` set, text goes to Google.** The judge gets your question, the claims and the document snippets they cite. Check Google's terms for your plan before you upload anything private, since free-tier data may be used by Google. Without a key, judging stays on this machine.
 - **With `WEB_SEARCH_ENABLED`, search queries go to DuckDuckGo.** They're limited to 120 characters and 3 per run, because a malicious document could try to put private text into one.
 - **Documents can try to steer the agents.** Their text is marked as data, and invisible characters and fake evidence IDs are removed. That makes prompt injection harder but can't rule it out, so read the cited sources before relying on a report.
+- **The containers are locked down.** The dashboard sends a strict Content-Security-Policy and other security headers. The API runs without root or Linux capabilities, and the API and dashboard have memory and process limits. Failed runs show a one-line error; the details are in the server log.
 - **Uploads are limited:** 20 MB, 1,000 PDF pages, 4 million characters, 5,000 chunks. PDFs are parsed in a separate process that is stopped after 30 seconds.
 
 ## Development
