@@ -191,11 +191,27 @@ def failed_result(
     run_id: str, exc: Exception, registry: EvidenceRegistry, meter: RunMeter, judge: str | None
 ) -> RunResult:
     meter.stop()
+    logger.error("Run %s failed", run_id, exc_info=exc)
     return RunResult(
         run_id=run_id,
         status="failed",
         evidence=registry.evidence,
         metrics=meter.snapshot(),
         judge=judge,
-        error=f"{type(exc).__name__}: {exc}",
+        error=public_error(exc),
     )
+
+
+ERROR_CHARS = 300
+
+
+def public_error(exc: BaseException) -> str:
+    """What a failed run shows over the API: the exception's first line, without a traceback.
+
+    Some libraries (AutoGen) put a whole traceback, with file paths, in the message. The server
+    log keeps the details.
+    """
+    message = str(exc).split("Traceback (most recent call last)", 1)[0].strip()
+    first = message.splitlines()[0].strip() if message else ""
+    text = f"{type(exc).__name__}: {first}" if first else type(exc).__name__
+    return text if len(text) <= ERROR_CHARS else text[: ERROR_CHARS - 1] + "…"

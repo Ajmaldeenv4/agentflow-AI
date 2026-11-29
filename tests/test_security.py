@@ -24,8 +24,9 @@ from agentflow.llm.base import Embedder
 from agentflow.memory import ingest
 from agentflow.memory.bus import EMBED_BATCH, MemoryBus
 from agentflow.memory.ingest import UnsupportedDocumentError, chunk_document
-from agentflow.memory.models import SearchHit
+from agentflow.memory.models import Evidence, SearchHit
 from agentflow.orchestration.base import Orchestrator, RunRequest, RunResult
+from agentflow.orchestration.common import public_error
 from agentflow.orchestration.evidence import EvidenceRegistry, quote
 from agentflow.orchestration.runner import RunManager
 from agentflow.storage.run_store import RunStore
@@ -357,3 +358,58 @@ async def test_web_searches_are_short_and_few() -> None:
     assert results[-1] == []
     assert await limited(search)("next run")
     assert len(short_query("secret\n" * 200)) == MAX_QUERY_CHARS
+
+
+# What a failed run shows
+
+
+def wait_until(condition: Callable[[], bool], timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "condition was not met in time"
+        time.sleep(0.02)
+
+
+def test_a_failed_run_shows_no_traceback() -> None:
+    message = (
+        "LLMError: Gemini API error 429: quota\nTraceback (most recent call last):\n"
+        '  File "/app/agentflow/llm/gemini.py", line 81, in _generate\n'
+    )
+
+    assert (
+        public_error(RuntimeError(message)) == "RuntimeError: LLMError: Gemini API error 429: quota"
+    )
+    assert public_error(ValueError()) == "ValueError"
+    assert len(public_error(ValueError("x" * 1000))) == 300
+
+
+def test_a_crashed_run_stores_only_the_short_error(memory_bus: MemoryBus) -> None:
+    class Crashes(Orchestrator):
+        async def run(self, run_id: str, request: RunRequest, events: EventSink) -> RunResult:
+            raise RuntimeError("boom\nTraceback (most recent call last):\n  File /app/x.py")
+
+    manager = RunManager(RunStore("sqlite://"), lambda _: Crashes())
+    app = create_app(Settings(_env_file=None), memory_bus=memory_bus, run_manager=manager)  # type: ignore[call-arg]
+    with TestClient(app) as client:
+        run_id = client.post("/runs", json={"question": "Why?"}).json()["run_id"]
+        wait_until(lambda: client.get(f"/runs/{run_id}").json()["status"] == "failed")
+        assert client.get(f"/runs/{run_id}").json()["error"] == "RuntimeError: boom"
+
+
+# Evidence of earlier runs
+
+
+async def test_each_run_keeps_its_own_evidence_in_chroma(memory_bus: MemoryBus) -> None:
+    def evidence(run_id: str) -> Evidence:
+        return Evidence(
+            id="E1", run_id=run_id, claim=f"claim {run_id}", source="a.txt",
+            snippet=f"text {run_id}", agent="researcher",
+        )  # fmt: skip
+
+    for run_id in ("run-1", "run-2"):
+        await memory_bus.add_evidence(evidence(run_id))
+
+    first = await memory_bus.get_evidence("run-1")
+    second = await memory_bus.get_evidence("run-2")
+    assert [(e.id, e.snippet) for e in first] == [("E1", "text run-1")]
+    assert [(e.id, e.snippet) for e in second] == [("E1", "text run-2")]

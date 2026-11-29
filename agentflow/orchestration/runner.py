@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from agentflow.events import Event, EventBus, EventType
 from agentflow.orchestration.base import Orchestrator, RunRequest
+from agentflow.orchestration.common import public_error
 from agentflow.storage.run_store import RunStore
 
 logger = logging.getLogger(__name__)
@@ -91,7 +92,7 @@ class RunManager:
             raise
         except Exception as exc:
             logger.exception("Run %s crashed", run_id)
-            await self._fail(run_id, f"{type(exc).__name__}: {exc}")
+            await self._fail(run_id, public_error(exc))
 
     async def _fail(self, run_id: str, error: str) -> None:
         # Watchers (the dashboard) learn the run is over even when the engine crashed. The
