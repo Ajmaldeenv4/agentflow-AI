@@ -31,6 +31,8 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
 
 Open **http://localhost:5173**, upload a few PDF, Markdown or text files, and ask a question. The API (with interactive docs at `/docs`) runs on http://localhost:8000.
 
+For a full explanation of how everything works, why each tool was chosen, and troubleshooting, see the [walkthrough](docs/WALKTHROUGH.md).
+
 ## Architecture
 
 ```mermaid
