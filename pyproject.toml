@@ -56,7 +56,7 @@ filterwarnings = [
 
 [dependency-groups]
 dev = [
-    "httpx2==2.16.2",
+    "httpx2==2.17.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "reportlab==5.1.2",
