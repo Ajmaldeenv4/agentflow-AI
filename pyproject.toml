@@ -7,7 +7,7 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
     "autogen-agentchat==0.7.5",
     "chromadb==1.5.9",
-    "crewai==1.15.45",
+    "crewai==1.15.48",
     "ddgs==9.16.1",
     "fastapi==0.165.0",
     "google-genai==3.4.0",
