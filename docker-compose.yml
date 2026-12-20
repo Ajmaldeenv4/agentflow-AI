@@ -40,7 +40,7 @@ services:
     mem_limit: 256m
 
   ollama:
-    image: ollama/ollama:0.40.18
+    image: ollama/ollama:0.40.23
     volumes:
       - ollama_models:/root/.ollama
     ports:
@@ -57,7 +57,7 @@ services:
 
   # Downloads the models once (about 4.4 GB); later starts find them in the volume and finish fast.
   ollama-pull:
-    image: ollama/ollama:0.40.18
+    image: ollama/ollama:0.40.23
     environment:
       OLLAMA_HOST: http://ollama:11434
     entrypoint: ["sh", "-c", "ollama pull mistral:7b-instruct && ollama pull nomic-embed-text"]
